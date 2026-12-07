@@ -139,7 +139,7 @@ def check_c_simd_build():
 def check_master_test_suite():
     print("[Pass 4] Running Master Common Lisp Test Suite...")
     test_runner = ROOT_DIR / "tests" / "run-all.lisp"
-    cmd = ["sbcl", "--script", str(test_runner)]
+    cmd = [os.environ.get("SBCL", "sbcl"), "--script", str(test_runner)]
     proc = subprocess.run(cmd, cwd=ROOT_DIR, capture_output=True, text=True)
     if proc.returncode == 0:
         # Extract summary lines
@@ -160,7 +160,7 @@ def check_examples():
 
     for ex in examples:
         name = os.path.basename(ex)
-        cmd = ["sbcl", "--script", ex]
+        cmd = [os.environ.get("SBCL", "sbcl"), "--script", ex]
         proc = subprocess.run(cmd, cwd=ROOT_DIR, capture_output=True, text=True)
         if proc.returncode == 0:
             print(f"  [OK] {name} completed with exit code 0.")
