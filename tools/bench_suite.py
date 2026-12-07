@@ -19,7 +19,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 def run_lisp_eval(form):
     cmd = [
-        "sbcl",
+        os.environ.get("SBCL", "sbcl"),
         "--noinform",
         "--non-interactive",
         "--eval", '(load "src/cli/loader.lisp")',
