@@ -23,6 +23,10 @@ else
     exit 1
 fi
 
+if [[ "$#" -eq 1 && "$1" == "--test" ]]; then
+    exec make -C "${REPO_DIR}" SBCL="${SBCL_BIN}" test
+fi
+
 LOAD_SCRIPT="${REPO_DIR}/src/cli/loader.lisp"
 
 exec "${SBCL_BIN}" --noinform \
