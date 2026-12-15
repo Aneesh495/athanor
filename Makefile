@@ -4,7 +4,7 @@ CC ?= clang
 SBCL ?= sbcl
 PYTHON ?= python3
 
-.PHONY: all c-lib test bench verify repl clean help
+.PHONY: all c-lib test test-launcher test-lisp bench verify repl clean help
 
 all: c-lib
 	@echo "Athanor core systems built successfully."
@@ -12,8 +12,13 @@ all: c-lib
 c-lib:
 	$(MAKE) -C c all
 
-test: c-lib
-	$(SBCL) --script tests/run-all.lisp
+test: test-lisp test-launcher
+
+test-launcher: c-lib
+	bash tests/test_launcher_directory.sh
+
+test-lisp: c-lib
+	"$(SBCL)" --script tests/run-all.lisp
 
 bench: c-lib
 	$(PYTHON) tools/bench_suite.py
