@@ -12,7 +12,11 @@ all: c-lib
 c-lib:
 	$(MAKE) -C c all
 
-test: test-lisp test-launcher
+test: test-lisp test-launcher test-benchmark
+
+.PHONY: test-benchmark
+test-benchmark:
+	$(PYTHON) tools/test_bench_suite.py
 
 test-launcher: c-lib
 	bash tests/test_launcher_directory.sh

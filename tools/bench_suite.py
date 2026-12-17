@@ -71,11 +71,14 @@ def benchmark_saturation():
                         ms)))))
         """
         raw_res = run_lisp_eval(lisp_bench)
-        if raw_res:
-            clean = raw_res.strip('"')
-            parts = clean.split("|")
-            nodes, classes, red, ms = parts[0], parts[1], parts[2], parts[3]
-            print(f"{name:<42} | {nodes:<5} | {classes:<5} | {red:<10} | {ms:<9}")
+        if not raw_res:
+            raise SystemExit(f"{name}: Lisp worker did not report a measurement")
+        clean = raw_res.strip('"')
+        parts = clean.split("|")
+        if len(parts) != 4 or not all(part.strip() for part in parts):
+            raise SystemExit(f"{name}: Lisp worker returned an invalid measurement")
+        nodes, classes, red, ms = parts
+        print(f"{name:<42} | {nodes:<5} | {classes:<5} | {red:<10} | {ms:<9}")
 
     print("-" * 76)
     print()
