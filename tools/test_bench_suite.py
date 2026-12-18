@@ -10,6 +10,19 @@ BENCH = Path(__file__).with_name("bench_suite.py").resolve()
 
 
 class BenchRunnerTests(unittest.TestCase):
+    def test_native_benchmark_needs_a_nonempty_result(self):
+        from subprocess import CompletedProcess
+        from unittest.mock import patch
+        from bench_suite import benchmark_c_simd
+
+        for transcript in ("worker initialized\n", "[Athanor SIMD C Benchmark]   \n"):
+            with self.subTest(transcript=transcript), patch(
+                "bench_suite.subprocess.run",
+                side_effect=[CompletedProcess([], 0), CompletedProcess([], 0, transcript, "")],
+            ):
+                with self.assertRaisesRegex(SystemExit, "native worker did not report a measurement"):
+                    benchmark_c_simd()
+
     def test_missing_lisp_measurement_cannot_succeed(self):
         with TemporaryDirectory() as folder:
             stub = Path(folder) / "sbcl-empty"
