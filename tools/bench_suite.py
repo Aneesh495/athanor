@@ -93,10 +93,13 @@ def benchmark_c_simd():
     bench_bin = c_dir / "bench"
 
     proc = subprocess.run([str(bench_bin)], cwd=c_dir, capture_output=True, text=True, check=True)
-    for line in proc.stdout.splitlines():
-        if "[Athanor SIMD C Benchmark]" in line:
-            clean = line.replace("[Athanor SIMD C Benchmark]", "").strip()
-            print(f"  * {clean}")
+    marker = "[Athanor SIMD C Benchmark]"
+    measurements = [line[len(marker):].strip() for line in proc.stdout.splitlines()
+                    if line.startswith(marker) and line[len(marker):].strip()]
+    if not measurements:
+        raise SystemExit("Athanor native worker did not report a measurement")
+    for measurement in measurements:
+        print(f"  * {measurement}")
     print("=" * 76)
 
 def main():
