@@ -10,6 +10,8 @@ Measures:
 """
 
 import os
+import math
+import re
 import sys
 import time
 import subprocess
@@ -78,6 +80,15 @@ def benchmark_saturation():
         if len(parts) != 4 or not all(part.strip() for part in parts):
             raise SystemExit(f"{name}: Lisp worker returned an invalid measurement")
         nodes, classes, red, ms = parts
+        try:
+            valid = (re.fullmatch(r"[0-9]+", nodes) is not None
+                     and re.fullmatch(r"[0-9]+", classes) is not None
+                     and re.fullmatch(r"[0-9]+->[0-9]+", red) is not None
+                     and math.isfinite(float(ms)) and float(ms) >= 0)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise SystemExit(f"{name}: Lisp worker returned an invalid measurement")
         print(f"{name:<42} | {nodes:<5} | {classes:<5} | {red:<10} | {ms:<9}")
 
     print("-" * 76)
