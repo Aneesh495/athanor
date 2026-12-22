@@ -23,6 +23,23 @@ class BenchRunnerTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "native worker did not report a measurement"):
                     benchmark_c_simd()
 
+    def test_malformed_lisp_measurements_fail(self):
+        from unittest.mock import patch
+        from bench_suite import benchmark_saturation
+
+        for result in ("abc|2|4->1|1.0", "1|2|4->1|NaN",
+                       "1|2|4->1|-0.5", "1|2|x->1|0.2"):
+            with self.subTest(result=result), patch("bench_suite.run_lisp_eval", return_value=result):
+                with self.assertRaisesRegex(SystemExit, "invalid measurement"):
+                    benchmark_saturation()
+
+    def test_valid_zero_duration_measurement(self):
+        from unittest.mock import patch
+        from bench_suite import benchmark_saturation
+
+        with patch("bench_suite.run_lisp_eval", return_value="12|4|6->2|0.00"):
+            benchmark_saturation()
+
     def test_missing_lisp_measurement_cannot_succeed(self):
         with TemporaryDirectory() as folder:
             stub = Path(folder) / "sbcl-empty"
