@@ -109,6 +109,32 @@ def benchmark_c_simd():
                     if line.startswith(marker) and line[len(marker):].strip()]
     if not measurements:
         raise SystemExit("Athanor native worker did not report a measurement")
+    # The native program reports two distinct workloads with the same N.
+    # A partial or nonfinite transcript cannot substantiate throughput.
+    patterns = {
+        "dot": r"Dot product \(N=([0-9]+)\): (\S+) ms \((\S+) GFLOPS, checksum=(\S+)\)",
+        "add": r"Vector add \(N=([0-9]+)\): (\S+) ms \((\S+) GB/s throughput\)",
+    }
+    parsed = {}
+    for measurement in measurements:
+        for name, pattern in patterns.items():
+            match = re.fullmatch(pattern, measurement)
+            if match:
+                try:
+                    n = int(match.group(1))
+                    elapsed, rate, *checksum = map(float, match.groups()[1:])
+                    if (name in parsed or n <= 0 or not math.isfinite(elapsed) or elapsed < 0
+                            or not math.isfinite(rate) or rate <= 0
+                            or any(not math.isfinite(value) for value in checksum)):
+                        raise ValueError("invalid numeric measurement")
+                    parsed[name] = n
+                except ValueError:
+                    raise SystemExit("invalid or incomplete native measurement") from None
+                break
+        else:
+            raise SystemExit("invalid or incomplete native measurement")
+    if set(parsed) != set(patterns) or parsed["dot"] != parsed["add"]:
+        raise SystemExit("invalid or incomplete native measurement")
     for measurement in measurements:
         print(f"  * {measurement}")
     print("=" * 76)
