@@ -72,7 +72,7 @@
                    ((/ x 2 x) 1/2 0)
                    ((/ 16 x 2) 2 -1/2)))
       (destructuring-bind (expr value slope) row
-        (multiple-value-bind (primal tangent) (diff-forward expr 'x env)
+        (multiple-value-bind (primal tangent) (athanor::diff-forward expr 'x env)
           (assert-true (= primal value))
           (assert-true (= tangent slope)))
         (assert-true (= (arithmetic-control-value (diff-symbolic expr 'x) env) slope))))))
