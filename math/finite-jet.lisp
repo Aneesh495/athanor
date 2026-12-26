@@ -5,7 +5,10 @@
   (:use #:cl)
   (:export #:make-jet #:jet-order #:jet-coefficients #:jet-coefficient
            #:jet-add #:jet-sub #:jet-mul #:jet-inv #:jet-div #:jet-power
-           #:jet-derivative #:jet-integral #:jet-one #:jet-zero))
+           #:jet-derivative #:jet-integral #:jet-one #:jet-zero
+           #:jet-compose #:jet-revert #:jet-reversion-certificate-p
+           #:jet-from-polynomial #:jet-rational-function #:jet-pade
+           #:jet-pade-certificate-p))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -108,3 +111,139 @@
             (cons constant
                   (loop for i from 0 to (jet-order a)
                         collect (/ (jet-coefficient a i) (1+ i))))))
+
+(defun jet-compose (outer inner)
+  "Composition of finite known jets is unambiguous only for zero inner constant."
+  (let ((n (same-order outer inner)))
+    (unless (zerop (jet-coefficient inner 0))
+      (error "Finite composition requires inner constant zero"))
+    (let ((result (jet-zero n)))
+      (loop for i from n downto 0
+            do (setf result
+                     (jet-add (jet-mul result inner)
+                              (make-jet n (list (jet-coefficient outer i))))))
+      result)))
+
+(defun jet-variable (n)
+  (if (zerop n) (jet-zero n) (make-jet n #(0 1))))
+
+(defun jet-reversion-certificate-p (forward inverse)
+  "Check both inverse identities without invoking the inverse builder."
+  (let ((n (same-order forward inverse)))
+    (and (plusp n)
+         (zerop (jet-coefficient forward 0))
+         (zerop (jet-coefficient inverse 0))
+         (not (zerop (jet-coefficient forward 1)))
+         (equalp (jet-coefficients (jet-compose forward inverse))
+                 (jet-coefficients (jet-variable n)))
+         (equalp (jet-coefficients (jet-compose inverse forward))
+                 (jet-coefficients (jet-variable n))))))
+
+(defun jet-revert (a)
+  "Construct the compositional inverse for known positive order up to 32.
+   At degree k, only the linear outer term depends on the unknown coefficient."
+  (let ((n (jet-order a)))
+    (unless (and (<= 1 n 32) (zerop (jet-coefficient a 0))
+                 (not (zerop (jet-coefficient a 1))))
+      (error "Reversion requires order 1..32, zero constant and nonzero linear term"))
+    (let ((out (make-array (1+ n) :initial-element 0))
+          (slope (jet-coefficient a 1)))
+      (setf (aref out 1) (/ slope))
+      (loop for k from 2 to n
+            do (let* ((short-a (make-jet k (subseq (finite-jet-coeffs a) 0 (1+ k))))
+                      (partial (make-jet k (subseq out 0 (1+ k))))
+                      (residual (jet-coefficient (jet-compose short-a partial) k)))
+                 (setf (aref out k) (/ (- residual) slope))))
+      (let ((result (make-jet n out)))
+        (unless (jet-reversion-certificate-p a result)
+          (error "Internal finite reversion identity failed"))
+        result))))
+
+(defun jet-from-polynomial (order coefficients center)
+  "Taylor jet at an exact rational center of a fully specified finite polynomial.
+   Unlike translation of a truncated unknown series, all input coefficients are known."
+  (check-order order)
+  (unless (and (rationalp center) (typep coefficients 'sequence)
+               (<= (length coefficients) (+ 1 +max-order+))
+               (every #'rationalp coefficients))
+    (error "Expected a finite rational polynomial and rational center"))
+  (let ((linear (if (zerop order)
+                    (make-jet order (list center))
+                    (make-jet order (list center 1))))
+        (result (jet-zero order)))
+    (loop for i downfrom (1- (length coefficients)) to 0
+          do (setf result
+                   (jet-add (jet-mul result linear)
+                            (make-jet order (list (elt coefficients i))))))
+    result))
+
+(defun jet-rational-function (order numerator denominator center)
+  "Taylor jet of a finite rational function away from a pole."
+  (jet-div (jet-from-polynomial order numerator center)
+           (jet-from-polynomial order denominator center)))
+
+(defun pade-system-solution (matrix rhs size)
+  "Exact Gauss-Jordan with explicit singular rejection for a square finite system."
+  (let ((m (make-array (list size (1+ size)) :initial-element 0)))
+    (dotimes (i size)
+      (dotimes (j size) (setf (aref m i j) (aref matrix i j)))
+      (setf (aref m i size) (aref rhs i)))
+    (dotimes (i size)
+      (let ((pivot (loop for row from i below size
+                         unless (zerop (aref m row i)) return row)))
+        (unless pivot (error "Padé denominator system is singular or nonunique"))
+        (unless (= pivot i)
+          (dotimes (j (1+ size))
+            (rotatef (aref m pivot j) (aref m i j))))
+        (let ((divisor (aref m i i)))
+          (loop for j from i to size do (setf (aref m i j) (/ (aref m i j) divisor))))
+        (dotimes (row size)
+          (unless (= row i)
+            (let ((factor (aref m row i)))
+              (loop for j from i to size
+                    do (decf (aref m row j) (* factor (aref m i j)))))))))
+    (map 'vector (lambda (i) (aref m i size)) (loop for i below size collect i))))
+
+(defun known-coefficient (jet index)
+  (if (minusp index) 0 (jet-coefficient jet index)))
+
+(defun jet-pade-certificate-p (jet numerator denominator n m)
+  "Check finite residual q*f-p through n+m, with q(0)=1.
+   Does not prove equality beyond the available jet or invoke the solver."
+  (and (integerp n) (integerp m) (<= 0 n) (<= 0 m)
+       (<= (+ n m) (jet-order jet))
+       (typep numerator 'sequence) (typep denominator 'sequence)
+       (<= (length numerator) (1+ n))
+       (<= 1 (length denominator) (1+ m))
+       (every #'rationalp numerator) (every #'rationalp denominator)
+       (= (elt denominator 0) 1)
+       (loop for k from 0 to (+ n m)
+             always (= (if (< k (length numerator)) (elt numerator k) 0)
+                       (loop for j from 0 below (length denominator)
+                             sum (* (elt denominator j)
+                                    (known-coefficient jet (- k j))))))))
+
+(defun jet-pade (jet n m)
+  "Unique normalized [n/m] finite Padé approximation if the system is nonsingular.
+   Return numerator and denominator coefficient vectors as two values."
+  (unless (and (integerp n) (integerp m) (<= 0 n) (<= 0 m 32)
+               (<= (+ n m) (jet-order jet)))
+    (error "Padé degree exceeds finite known order or denominator cap"))
+  (let ((matrix (make-array (list m m) :initial-element 0))
+        (rhs (make-array m :initial-element 0))
+        (numerator (make-array (1+ n) :initial-element 0))
+        (denominator (make-array (1+ m) :initial-element 0)))
+    (dotimes (i m)
+      (let ((k (+ n i 1)))
+        (setf (aref rhs i) (- (jet-coefficient jet k)))
+        (dotimes (j m)
+          (setf (aref matrix i j) (known-coefficient jet (- k j 1))))))
+    (setf (aref denominator 0) 1)
+    (replace denominator (pade-system-solution matrix rhs m) :start1 1)
+    (dotimes (k (1+ n))
+      (setf (aref numerator k)
+            (loop for j from 0 to m
+                  sum (* (aref denominator j) (known-coefficient jet (- k j))))))
+    (unless (jet-pade-certificate-p jet numerator denominator n m)
+      (error "Internal finite Padé residual failed"))
+    (values numerator denominator)))
