@@ -137,3 +137,33 @@ never coerces its inputs to floats. :UNKNOWN does not prove a sign."
                   ((minusp hi) :negative)
                   (t :unknown))
             lo hi)))
+
+(defun exact-coverage-diagnostics (ranges)
+  "Independent mathematical diagnostic for half-open rational spans.
+Returns union width, weighted width, repeatedly covered width, pair overlap
+and convex-hull gap. No floating abstract-domain or verifier behavior changes."
+  (unless (and (listp ranges) (<= (length ranges) 10000)
+               (every (lambda (r)
+                        (and (listp r) (= (length r) 2)
+                             (every #'rationalp r) (<= (first r) (second r))))
+                      ranges))
+    (error "Expected bounded exact rational intervals"))
+  (let ((events (make-hash-table :test #'equal))
+        (union 0) (weighted 0) (overlap 0) (pairs 0)
+        (depth 0) (previous nil))
+    (dolist (r ranges)
+      (when (< (first r) (second r))
+        (incf (gethash (first r) events 0))
+        (decf (gethash (second r) events 0))))
+    (let ((points (sort (loop for k being the hash-keys of events collect k) #'<)))
+      (dolist (p points)
+        (when previous
+          (let ((width (- p previous)))
+            (when (plusp depth) (incf union width))
+            (when (> depth 1) (incf overlap width))
+            (incf weighted (* depth width))
+            (incf pairs (* (/ (* depth (1- depth)) 2) width))))
+        (incf depth (gethash p events))
+        (setf previous p))
+      (values union weighted overlap pairs
+              (if points (- (- (car (last points)) (first points)) union) 0)))))
