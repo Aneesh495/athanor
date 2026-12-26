@@ -244,3 +244,16 @@
   (check (rejects (lambda () (jet-partition-series 3 :unknown))))
   (format t "[PASS] PARTITION-SERIES 36 exact coefficient controls, two products and independent DP~%"))
 (test-partition-series)
+
+(defun test-pade-certificate-domain ()
+  ;; A predicate rejects invalid mathematical objects; it must not throw
+  ;; before checking their type, just as reversion-certificate-p does.
+  (dolist (bad (list nil 3 #() '(1 2)))
+    (check (not (jet-pade-certificate-p bad #(1) #(1) 0 0))))
+  (let ((f (jet-one 2)))
+    (check (jet-pade-certificate-p f #(1) #(1) 0 0))
+    (check (not (jet-pade-certificate-p f #(1) #(1) 3 0)))
+    (check (not (jet-pade-certificate-p f #(1) #(0) 0 0)))
+    (check (not (jet-pade-certificate-p f #(1) #() 0 0))))
+  (format t "[PASS] PADE-CERTIFICATE-DOMAIN invalid mathematical objects are false, not conditions~%"))
+(test-pade-certificate-domain)
