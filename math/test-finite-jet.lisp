@@ -226,3 +226,21 @@
       (check (= (jet-coefficient powered k) (independent-binomial 256 k)))))
   (format t "[PASS] HARD-FINITE-ORDER reversion32, Pade16/16 and degree256~%"))
 (test-hard-finite-order)
+
+(defun test-partition-series ()
+  ;; Independent integer coefficient DP, no finite-jet operations.
+  (let* ((n 35)
+         (expected (make-array (1+ n) :initial-element 0)))
+    (setf (aref expected 0) 1)
+    (loop for k from 1 to n by 2 do
+      (loop for j from k to n do (incf (aref expected j) (aref expected (- j k)))))
+    (let ((odd (jet-partition-series n :odd))
+          (distinct (jet-partition-series n :distinct)))
+      (check (equalp (jet-coefficients odd) expected))
+      (check (same odd distinct))
+      (check (= (jet-coefficient odd 35) 585))
+      (check (= (reduce #'+ expected) 4310))))
+  (check (same (jet-partition-series 0 :odd) (jet-one 0)))
+  (check (rejects (lambda () (jet-partition-series 3 :unknown))))
+  (format t "[PASS] PARTITION-SERIES 36 exact coefficient controls, two products and independent DP~%"))
+(test-partition-series)
