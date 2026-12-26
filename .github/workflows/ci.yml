@@ -33,6 +33,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y sbcl clang graphviz make
 
+      - name: Verify standalone finite rational jet algebra
+        run: sbcl --script math/test-finite-jet.lisp
+
       - name: Compile Native C Engine
         run: make c-lib
 
