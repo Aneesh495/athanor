@@ -286,3 +286,29 @@
                                  (jet-coefficient-shape-obstructions product))))))))))
   (format t "[PASS] PREFIX-SHAPE 81 exact product controls, divergent tails and internal gaps~%"))
 (test-known-prefix-shape)
+
+(defun test-polynomial-endpoint-orders ()
+  ;; Independent leading coefficient of the local factorization. Each
+  ;; factor with a root exactly at the endpoint contributes one zero.
+  (labels ((linear-product (a b)
+             (vector (* a b) (- (+ a b)) 1))
+           (local-leading (r s x)
+             (* (if (= r x) 1 (- x r)) (if (= s x) 1 (- x s)))))
+    (loop for r from -3 to 3 do
+      (loop for s from r to 3 do
+        (loop for a from -4 to 3 do
+          (loop for b from (1+ a) to 4 do
+            (multiple-value-bind (i j left right)
+                (polynomial-endpoint-orders (linear-product r s) a b)
+              (check (= i (+ (if (= a r) 1 0) (if (= a s) 1 0))))
+              (check (= j (+ (if (= b r) 1 0) (if (= b s) 1 0))))
+              (check (= left (local-leading r s a)))
+              (check (= right (local-leading r s b)))))))))
+  (check (equal (multiple-value-list (polynomial-endpoint-orders #(5 4 1) -4 -1))
+                '(0 0 5 2)))
+  (check (equal (multiple-value-list (polynomial-endpoint-orders #(1/4 -1 1 0) 1/2 1))
+                '(2 0 1 1/4)))
+  (check (rejects (lambda () (polynomial-endpoint-orders #(0 0) -1 1))))
+  (check (rejects (lambda () (polynomial-endpoint-orders #(1) 1 1))))
+  (format t "[PASS] ENDPOINT-ORDERS 1008 exact factored polynomial interval controls~%"))
+(test-polynomial-endpoint-orders)

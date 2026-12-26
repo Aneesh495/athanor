@@ -9,7 +9,7 @@
            #:jet-compose #:jet-revert #:jet-reversion-certificate-p
            #:jet-from-polynomial #:jet-rational-function #:jet-pade
            #:jet-pade-certificate-p #:jet-partition-series
-           #:jet-coefficient-shape-obstructions))
+           #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -296,3 +296,20 @@
       (cond ((< current previous) (setf fell t))
             ((and fell (> current previous)) (push i rises))))
     (values (nreverse minors) (nreverse gaps) (nreverse rises))))
+
+(defun polynomial-endpoint-orders (coefficients a b)
+  "For a fully specified nonzero rational polynomial, return exact
+   multiplicities at endpoints A,B and the first nonzero translated
+   coefficient at each. Endpoint roots are excluded from open-interval
+   counts. No extrapolation from a truncated unknown jet is permitted."
+  (unless (and (typep coefficients 'sequence)
+               (<= 1 (length coefficients) (1+ +max-order+))
+               (every #'rationalp coefficients) (some (complement #'zerop) coefficients)
+               (rationalp a) (rationalp b) (< a b))
+    (error "Expected a nonzero fully specified rational polynomial and increasing interval"))
+  (let* ((order (1- (length coefficients)))
+         (left (jet-coefficients (jet-from-polynomial order coefficients a)))
+         (right (jet-coefficients (jet-from-polynomial order coefficients b)))
+         (i (position-if-not #'zerop left))
+         (j (position-if-not #'zerop right)))
+    (values i j (aref left i) (aref right j))))
