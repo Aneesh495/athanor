@@ -8,7 +8,8 @@
            #:jet-derivative #:jet-integral #:jet-one #:jet-zero
            #:jet-compose #:jet-revert #:jet-reversion-certificate-p
            #:jet-from-polynomial #:jet-rational-function #:jet-pade
-           #:jet-pade-certificate-p #:jet-partition-series))
+           #:jet-pade-certificate-p #:jet-partition-series
+           #:jet-coefficient-shape-obstructions))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -265,3 +266,33 @@
         (let ((term (make-jet order factor)))
           (setf out (jet-mul out (if (eq kind :distinct) term (jet-inv term)))))))
     out))
+
+(defun jet-coefficient-shape-obstructions (jet)
+  "Return three finite prefix obstruction lists: negative local minors
+   (index, exact determinant), internal zero indices bracketed by known
+   positive coefficients, and upward steps after a known downward step.
+   Empty lists mean no obstruction in the known prefix, never a statement
+   about unobserved higher coefficients. Negative coefficients are outside
+   this nonnegative shape domain."
+  (unless (and (finite-jet-p jet)
+               (every (lambda (c) (>= c 0)) (finite-jet-coeffs jet)))
+    (error "Expected a nonnegative finite jet"))
+  (let* ((cs (finite-jet-coeffs jet))
+         (first (position-if #'plusp cs))
+         (last (position-if #'plusp cs :from-end t))
+         (minors nil) (gaps nil) (rises nil) (fell nil))
+    (loop for i from 1 below (jet-order jet)
+          for a = (aref cs (1- i))
+          for b = (aref cs i)
+          for c = (aref cs (1+ i))
+          for det = (- (* b b) (* a c))
+          when (minusp det) do (push (list i det) minors))
+    (when first
+      (loop for i from first below last
+            when (zerop (aref cs i)) do (push i gaps)))
+    (loop for i from 1 to (jet-order jet)
+          for previous = (aref cs (1- i))
+          for current = (aref cs i) do
+      (cond ((< current previous) (setf fell t))
+            ((and fell (> current previous)) (push i rises))))
+    (values (nreverse minors) (nreverse gaps) (nreverse rises))))
