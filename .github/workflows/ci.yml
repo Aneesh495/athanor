@@ -34,7 +34,42 @@ jobs:
           sudo apt-get install -y sbcl clang graphviz make
 
       - name: Verify standalone finite rational jet algebra
-        run: sbcl --script math/test-finite-jet.lisp
+        run: |
+          sbcl --script math/test-finite-jet.lisp
+          sbcl --script math/jet-cli.lisp demo-reversion > "$RUNNER_TEMP/jet-reversion.txt"
+          sbcl --script math/jet-cli.lisp demo-pade > "$RUNNER_TEMP/jet-pade.txt"
+          sbcl --script math/jet-cli.lisp verify "$RUNNER_TEMP/jet-reversion.txt"
+          sbcl --script math/jet-cli.lisp verify "$RUNNER_TEMP/jet-pade.txt"
+
+      - name: Reproduce and execute isolated finite jet source package
+        run: |
+          python3 tools/package_finite_jet_study.py "$RUNNER_TEMP/finite-jet-study.tar"
+          python3 tools/package_finite_jet_study.py "$RUNNER_TEMP/finite-jet-study-again.tar"
+          cmp "$RUNNER_TEMP/finite-jet-study.tar" "$RUNNER_TEMP/finite-jet-study-again.tar"
+          mkdir "$RUNNER_TEMP/isolated-jet"
+          tar xf "$RUNNER_TEMP/finite-jet-study.tar" -C "$RUNNER_TEMP/isolated-jet"
+          cd "$RUNNER_TEMP/isolated-jet"
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          expected = json.loads(pathlib.Path("MANIFEST.json").read_text())
+          actual = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in pathlib.Path(".").rglob("*")
+                    if p.is_file() and p.name != "MANIFEST.json"}
+          assert expected == actual and len(actual) == 6
+          print("All six standalone source files exactly bound")
+          PY
+          sbcl --script math/test-finite-jet.lisp
+          sbcl --script math/jet-cli.lisp demo-reversion > "$RUNNER_TEMP/isolated-reversion.txt"
+          sbcl --script math/jet-cli.lisp demo-pade > "$RUNNER_TEMP/isolated-pade.txt"
+          cd "$RUNNER_TEMP"
+          sbcl --script isolated-jet/math/jet-cli.lisp verify isolated-reversion.txt
+          sbcl --script isolated-jet/math/jet-cli.lisp verify isolated-pade.txt
+      - name: Preserve isolated mathematical source
+        uses: actions/upload-artifact@v4
+        with:
+          name: finite-jet-study-${{ matrix.os }}
+          path: ${{ runner.temp }}/finite-jet-study.tar
+          if-no-files-found: error
 
       - name: Compile Native C Engine
         run: make c-lib
