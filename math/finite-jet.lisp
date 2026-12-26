@@ -129,15 +129,17 @@
 
 (defun jet-reversion-certificate-p (forward inverse)
   "Check both inverse identities without invoking the inverse builder."
-  (let ((n (same-order forward inverse)))
-    (and (plusp n)
+  (and (finite-jet-p forward) (finite-jet-p inverse)
+       (= (jet-order forward) (jet-order inverse))
+       (let ((n (jet-order forward)))
+         (and (plusp n)
          (zerop (jet-coefficient forward 0))
          (zerop (jet-coefficient inverse 0))
          (not (zerop (jet-coefficient forward 1)))
          (equalp (jet-coefficients (jet-compose forward inverse))
                  (jet-coefficients (jet-variable n)))
          (equalp (jet-coefficients (jet-compose inverse forward))
-                 (jet-coefficients (jet-variable n))))))
+                 (jet-coefficients (jet-variable n)))))))
 
 (defun jet-revert (a)
   "Construct the compositional inverse for known positive order up to 32.
