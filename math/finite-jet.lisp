@@ -212,7 +212,7 @@
 (defun jet-pade-certificate-p (jet numerator denominator n m)
   "Check finite residual q*f-p through n+m, with q(0)=1.
    Does not prove equality beyond the available jet or invoke the solver."
-  (and (integerp n) (integerp m) (<= 0 n) (<= 0 m)
+  (and (finite-jet-p jet) (integerp n) (integerp m) (<= 0 n) (<= 0 m)
        (<= (+ n m) (jet-order jet))
        (typep numerator 'sequence) (typep denominator 'sequence)
        (<= (length numerator) (1+ n))
