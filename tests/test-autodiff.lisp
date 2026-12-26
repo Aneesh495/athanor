@@ -77,3 +77,13 @@
           (assert-true (= tangent slope)))
         (assert-true (= (arithmetic-control-value (diff-symbolic expr 'x) env) slope))))))
 
+
+(deftest test-arithmetic-identity-and-reciprocal-derivatives
+  (let ((env '((x . 4))))
+    (dolist (row '(((+) 0 0) ((*) 1 0) ((+ x) 4 1) ((* x) 4 1)
+                   ((- x) -4 -1) ((/ x) 1/4 -1/16)))
+      (destructuring-bind (expr value slope) row
+        (multiple-value-bind (primal tangent) (athanor::diff-forward expr 'x env)
+          (assert-true (= primal value))
+          (assert-true (= tangent slope)))
+        (assert-true (= (arithmetic-control-value (diff-symbolic expr 'x) env) slope))))))
