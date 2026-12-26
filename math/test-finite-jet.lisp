@@ -257,3 +257,32 @@
     (check (not (jet-pade-certificate-p f #(1) #() 0 0))))
   (format t "[PASS] PADE-CERTIFICATE-DOMAIN invalid mathematical objects are false, not conditions~%"))
 (test-pade-certificate-domain)
+
+(defun test-known-prefix-shape ()
+  (flet ((profile (xs)
+           (multiple-value-list
+             (jet-coefficient-shape-obstructions (make-jet (1- (length xs)) xs)))))
+    ;; An observed prefix has no obstruction but two continuations disagree.
+    (check (equal (profile #(1 2 3)) '(nil nil nil)))
+    (check (equal (profile #(1 2 3 4)) '(nil nil nil)))
+    (check (equal (profile #(1 2 3 5)) '(((2 -1)) nil nil)))
+    (check (equal (profile #(1 2 6 5 6)) '(((1 -2) (3 -11)) nil (4))))
+    ;; A long zero run can escape all adjacent minors.
+    (check (equal (profile #(0 1 0 0 1)) '(nil (2 3) (4))))
+    (check (equal (profile #(1/2 1/4 1/8)) '(nil nil nil)))
+    (check (equal (profile #(0)) '(nil nil nil)))
+    (check (rejects (lambda () (profile #(1 -1))))))
+  ;; Independent exact Cauchy coefficient oracle across 81 pairs
+  ;; of degree-one factors (three possible positive coefficients per axis). Verify observed product coefficients and shape.
+  (loop for a from 1 to 3 do
+    (loop for b from 1 to 3 do
+      (loop for c from 1 to 3 do
+        (loop for d from 1 to 3 do
+          (let* ((product (jet-mul (make-jet 2 (vector a b))
+                                   (make-jet 2 (vector c d))))
+                 (expected (vector (* a c) (+ (* a d) (* b c)) (* b d))))
+            (check (equalp expected (jet-coefficients product)))
+            (check (null (first (multiple-value-list
+                                 (jet-coefficient-shape-obstructions product))))))))))
+  (format t "[PASS] PREFIX-SHAPE 81 exact product controls, divergent tails and internal gaps~%"))
+(test-known-prefix-shape)
