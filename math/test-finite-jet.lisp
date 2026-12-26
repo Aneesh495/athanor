@@ -155,3 +155,66 @@
   (format t "[PASS] TRANSLATION-PADE 625 direct binomial Taylor controls and exact residuals~%"))
 
 (test-polynomial-translation-and-pade)
+
+(load (merge-pathnames "jet-receipt.lisp" *load-truename*))
+(defun test-detached-receipts ()
+  (let* ((f (make-jet 5 #(0 1 1)))
+         (g (jet-revert f))
+         (text (reversion-receipt f g)))
+    (check (string= (verify-jet-receipt text) "REVERSION"))
+    (check (rejects (lambda () (verify-jet-receipt (concatenate 'string text " ")))))
+    (check (rejects (lambda () (verify-jet-receipt (subseq text 0 (1- (length text)))))))
+    (let ((bad (concatenate 'string
+                            (subseq text 0 (position #\Newline text :from-end t))
+                            "0" (string #\Newline))))
+      (check (rejects (lambda () (verify-jet-receipt bad))))))
+  (let ((jet (make-jet 4 #(1 1 1/2 1/6 1/24))))
+    (multiple-value-bind (p q) (jet-pade jet 2 2)
+      (let ((text (pade-receipt jet p q 2 2)))
+        (check (string= (verify-jet-receipt text) "PADE"))
+        (check (rejects (lambda () (pade-receipt jet p #(1 -1/2 1/13) 2 2))))
+        (check (rejects (lambda () (verify-jet-receipt "ATHANOR-FINITE-JET 2")))))))
+  (check (rejects (lambda () (parse-rational-field "2/4"))))
+  (check (rejects (lambda () (parse-rational-field "1/0"))))
+  (format t "[PASS] DETACHED-RECEIPTS canonical exact replay and changed-witness rejection~%"))
+(test-detached-receipts)
+
+(defun factorial-exact (n)
+  (loop with result = 1 for i from 2 to n
+        do (setf result (* result i)) finally (return result)))
+
+(defun test-hard-finite-order ()
+  (let* ((jet (make-jet 32 #(0 1 -1)))
+         (start (get-internal-real-time))
+         (inverse (jet-revert jet)))
+    (loop for k from 1 to 32 do
+      (check (= (jet-coefficient inverse k)
+                (/ (independent-binomial (* 2 (1- k)) (1- k)) k))))
+    (let ((receipt (reversion-receipt jet inverse)))
+      (check (string= (verify-jet-receipt receipt) "REVERSION"))
+      (format t "finite reversion order32 receipt ~D bytes, ~,3F s~%"
+              (length receipt) (/ (- (get-internal-real-time) start)
+                                  (float internal-time-units-per-second 1.0d0)))))
+  (let ((input (make-jet 32
+                         (loop for k from 0 to 32 collect (/ (factorial-exact k)))))
+        (start (get-internal-real-time))
+        (m 16))
+    (multiple-value-bind (p q) (jet-pade input m m)
+      ;; Independent exact closed-form diagonal coefficients of exp(t).
+      (loop for j from 0 to m
+            for expected = (/ (* (factorial-exact (- (* 2 m) j))
+                                 (factorial-exact m))
+                              (* (factorial-exact (* 2 m))
+                                 (factorial-exact (- m j))
+                                 (factorial-exact j)))
+            do (check (= (aref p j) expected))
+               (check (= (aref q j) (* (if (evenp j) 1 -1) expected))))
+      (check (string= (verify-jet-receipt (pade-receipt input p q m m)) "PADE"))
+      (format t "finite diagonal Pade 16/16, ~,3F s~%"
+              (/ (- (get-internal-real-time) start)
+                 (float internal-time-units-per-second 1.0d0)))))
+  (let ((powered (jet-power (make-jet 256 #(1 1)) 256)))
+    (loop for k from 0 to 256 do
+      (check (= (jet-coefficient powered k) (independent-binomial 256 k)))))
+  (format t "[PASS] HARD-FINITE-ORDER reversion32, Pade16/16 and degree256~%"))
+(test-hard-finite-order)
