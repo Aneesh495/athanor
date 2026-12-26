@@ -45,8 +45,11 @@
         (t2 (if (dual-p d2) (dual-dot d2) 0.0d0)))
     (when (zerop v2)
       (error 'athanor-error :message "Division by zero in dual number arithmetic"))
-    (make-dual (/ v1 v2)
-               (/ (- (* t1 v2) (* v1 t2)) (* v2 v2)))))
+    ;; Use the quotient directly rather than forming v2 squared (which
+    ;; may overflow or underflow even when both final components are finite).
+    (let ((quotient (/ v1 v2)))
+      (make-dual quotient
+                 (/ (- t1 (* quotient t2)) v2)))))
 
 (defun dual-sin (d)
   "Dual sine: sin(u) + cos(u)*u'*eps."
