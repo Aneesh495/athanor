@@ -1,0 +1,57 @@
+;;;; Independent finite jet mathematical suite, direct SBCL entry point.
+(load (merge-pathnames "finite-jet.lisp" *load-truename*))
+(in-package #:athanor-finite-jet)
+
+(defun check (truth)
+  (unless truth (error "Finite jet assertion failed")))
+(defun rejects (thunk)
+  (handler-case (progn (funcall thunk) nil) (error () t)))
+(defun same (a b)
+  (equalp (jet-coefficients a) (jet-coefficients b)))
+(defun small-vectors ()
+  (loop for a from -2 to 2 append
+        (loop for b from -2 to 2 append
+              (loop for c from -2 to 2 collect (vector a b c)))))
+(defun direct-product (xs ys)
+  ;; Independent pair enumeration, not the native multiplication loops.
+  (loop for degree from 0 to 2
+        collect (loop for i from 0 to 2 sum
+                     (loop for j from 0 to 2
+                           when (= (+ i j) degree)
+                           sum (* (aref xs i) (aref ys j))))))
+(defun test-finite-ring ()
+  (let ((vectors (small-vectors)))
+    (dolist (xs vectors)
+      (let ((a (make-jet 2 xs)))
+        (dolist (ys vectors)
+          (let ((b (make-jet 2 ys)))
+            (check (equalp (jet-coefficients (jet-mul a b))
+                           (coerce (direct-product xs ys) 'vector)))
+            (check (same (jet-mul a b) (jet-mul b a)))))
+        (check (same (jet-mul a (jet-one 2)) a))
+        (check (same (jet-sub (jet-add a a) a) a))
+        (check (same (jet-power a 3) (jet-mul a (jet-mul a a))))
+        (unless (zerop (aref xs 0))
+          (check (same (jet-mul a (jet-inv a)) (jet-one 2)))
+          (check (same (jet-div a a) (jet-one 2)))))))
+  (format t "[PASS] FINITE-RING 15625 independent product controls~%"))
+
+(defun test-exact-boundaries ()
+  (let* ((huge (ash 1 200))
+         (a (make-jet 8 (list 1/3 huge -7/13)))
+         (derived (jet-derivative a)))
+    (check (same (jet-integral derived 1/3) a))
+    (let ((copy (jet-coefficients a))) (setf (aref copy 0) 99))
+    (check (= (jet-coefficient a 0) 1/3))
+    (check (same (jet-mul a (jet-inv a)) (jet-one 8))))
+  (check (rejects (lambda () (make-jet 2 #(1.0)))))
+  (check (rejects (lambda () (make-jet 0 #(1 2)))))
+  (check (rejects (lambda () (jet-inv (make-jet 1 #(0 1))))))
+  (check (rejects (lambda () (jet-derivative (jet-one 0)))))
+  (check (rejects (lambda () (jet-coefficient (jet-one 2) 3))))
+  (check (rejects (lambda () (jet-add (jet-one 1) (jet-one 2)))))
+  (check (rejects (lambda () (jet-integral (jet-one 256)))))
+  (format t "[PASS] EXACT-BOUNDARIES rationals, order loss, immutability, invalid domains~%"))
+
+(test-finite-ring)
+(test-exact-boundaries)
