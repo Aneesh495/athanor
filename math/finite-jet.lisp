@@ -8,7 +8,7 @@
            #:jet-derivative #:jet-integral #:jet-one #:jet-zero
            #:jet-compose #:jet-revert #:jet-reversion-certificate-p
            #:jet-from-polynomial #:jet-rational-function #:jet-pade
-           #:jet-pade-certificate-p))
+           #:jet-pade-certificate-p #:jet-partition-series))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -249,3 +249,19 @@
     (unless (jet-pade-certificate-p jet numerator denominator n m)
       (error "Internal finite Padé residual failed"))
     (values numerator denominator)))
+
+(defun jet-partition-series (order kind)
+  "Finite generating series for positive distinct or odd partitions.
+   Distinct factors are (1+x^k); odd factors are inverse (1-x^k).
+   Equality is a coefficient statement through ORDER, not beyond truncation."
+  (check-order order)
+  (unless (member kind '(:distinct :odd)) (error "Unknown partition family"))
+  (let ((out (jet-one order)))
+    (loop for k from 1 to order
+          when (or (eq kind :distinct) (oddp k)) do
+      (let ((factor (make-array (1+ k) :initial-element 0)))
+        (setf (aref factor 0) 1
+              (aref factor k) (if (eq kind :distinct) 1 -1))
+        (let ((term (make-jet order factor)))
+          (setf out (jet-mul out (if (eq kind :distinct) term (jet-inv term)))))))
+    out))
