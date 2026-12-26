@@ -54,3 +54,26 @@
            (quotient (dual-div numerator denominator)))
       (assert-equal (dual-val quotient) 1.5d0)
       (assert-equal (dual-dot quotient) 1.25d0))))
+
+(defun arithmetic-control-value (expr env)
+  "Independent restricted arithmetic evaluator for known scalar test expressions."
+  (cond ((numberp expr) expr)
+        ((symbolp expr) (cdr (assoc expr env)))
+        (t (let ((args (mapcar (lambda (arg) (arithmetic-control-value arg env)) (cdr expr))))
+             (case (car expr)
+               (+ (apply #'+ args)) (- (apply #'- args))
+               (* (apply #'* args)) (/ (apply #'/ args))
+               (expt (apply #'expt args))
+               (otherwise (error "Unexpected test operator")))))))
+
+(deftest test-variadic-arithmetic-derivatives
+  (let ((env '((x . 4))))
+    (dolist (row '(((- 10 x (* x 2)) -2 -3)
+                   ((/ x 2 x) 1/2 0)
+                   ((/ 16 x 2) 2 -1/2)))
+      (destructuring-bind (expr value slope) row
+        (multiple-value-bind (primal tangent) (diff-forward expr 'x env)
+          (assert-true (= primal value))
+          (assert-true (= tangent slope)))
+        (assert-true (= (arithmetic-control-value (diff-symbolic expr 'x) env) slope))))))
+
