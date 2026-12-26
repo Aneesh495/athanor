@@ -70,3 +70,38 @@
           (assert-true (member 2 destinations))
           (assert-true (member 3 destinations))
           (assert-true (member 4 destinations)))))))
+
+(deftest test-finite-congruence-intersections
+  ;; Independent scan uses only individual residue predicates, not gcd/LCM.
+  (loop for m1 from 1 to 6 do
+    (loop for m2 from 1 to 6 do
+      (loop for r1 from 0 below m1 do
+        (loop for r2 from (- m2) below 0 do
+          (let* ((constraints (list (in-range 'x -20 20)
+                                    (congruent-var 'x r1 m1)
+                                    (congruent-var 'x r2 m2)))
+                 (actual (mapcar (lambda (s) (cdr (assoc 'x s)))
+                                 (clpfd-solve '(x) constraints)))
+                 (expected (loop for x from -20 to 20
+                                 when (and (= (mod x m1) r1)
+                                           (= (mod x m2) (mod r2 m2)))
+                                 collect x)))
+            (assert-equal actual expected)
+            (assert-equal
+             (mapcar (lambda (s) (cdr (assoc 'x s)))
+                     (clpfd-solve '(x) (reverse constraints)))
+             expected)))))))
+
+(deftest test-finite-congruence-with-other-constraints
+  (let* ((constraints (list (in-range 'x 0 12) (in-range 'y 0 12)
+                            (congruent-var 'x 1 4) (congruent-var 'x 3 6)
+                            (congruent-var 'y 0 3)
+                            (distinct-vars '(x y)) (sum-constraint '(x y) 12)))
+         (solutions (clpfd-solve '(x y) constraints)))
+    (assert-equal (length solutions) 1)
+    (assert-equal (cdr (assoc 'x (first solutions))) 9)
+    (assert-equal (cdr (assoc 'y (first solutions))) 3))
+  (assert-equal (clpfd-solve '(x) (list (congruent-var 'x 0 4) (congruent-var 'x 1 6))) nil)
+  (assert-equal (clpfd-solve '(x) (list (in-range 'x -1 1) (congruent-var 'x 2 5))) nil)
+  (assert-error (congruent-var 'x 1 0))
+  (assert-error (congruent-var 'x 1 -3)))

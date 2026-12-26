@@ -171,6 +171,7 @@
 
    ;; Constraint Logic Programming (CLP(FD))
    #:in-range
+   #:congruent-var
    #:distinct-vars
    #:sum-constraint
    #:clpfd-solve

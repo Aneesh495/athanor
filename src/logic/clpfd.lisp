@@ -33,6 +33,36 @@
                                    (let ((val (gethash var env)))
                                      (or (null val) (and (>= val lo) (<= val hi)))))))
 
+(defun congruent-var (var residue modulus)
+  "Constrain VAR to a residue class with a positive integer modulus."
+  (unless (and (integerp residue) (integerp modulus) (plusp modulus))
+    (error 'athanor-error :message "Congruence needs an integer residue and positive modulus"))
+  (let ((normalized (mod residue modulus)))
+    (make-fd-constraint :type :congruence
+                        :args (list var normalized modulus)
+                        :predicate (lambda (env)
+                                     (multiple-value-bind (value present) (gethash var env)
+                                       (or (not present)
+                                           (= (mod value modulus) normalized)))))))
+
+(defun fd-bezout (a b)
+  "Return gcd and coefficient of A for positive integer periods."
+  (if (zerop b)
+      (values a 1 0)
+      (multiple-value-bind (g x y) (fd-bezout b (mod a b))
+        (values g y (- x (* (floor a b) y))))))
+
+(defun fd-merge-periods (a m b n)
+  "Exact class intersection. NIL period denotes an inconsistent system."
+  (multiple-value-bind (g coefficient) (fd-bezout m n)
+    (let ((difference (- b a)))
+      (if (not (zerop (mod difference g)))
+          (values nil nil)
+          (let* ((reduced (floor n g))
+                 (period (* m reduced))
+                 (step (mod (* (floor difference g) coefficient) reduced)))
+            (values (mod (+ a (* m step)) period) period))))))
+
 (defun distinct-vars (vars)
   "Create an all-different constraint over a list of variables."
   (make-fd-constraint :type :all-different
@@ -67,6 +97,7 @@
   "Solve finite domain constraint satisfaction problem via AC-3 pruning and backtracking.
    Returns a list of solution environment alists."
   (let ((domains (make-hash-table :test 'equal))
+        (periods (make-hash-table :test 'equal))
         (solutions nil))
     ;; Initialize default domains
     (dolist (v vars)
@@ -88,6 +119,18 @@
               (unless refined (return-from clpfd-solve nil))
               (setf (gethash v domains) refined))))))
 
+    ;; Combine unary residue classes before enumeration. No value outside
+    ;; the exact intersection can satisfy these predicates.
+    (dolist (c constraints)
+      (when (eq (fd-constraint-type c) :congruence)
+        (destructuring-bind (var residue modulus) (fd-constraint-args c)
+          (when (gethash var domains)
+            (let ((previous (gethash var periods (cons 0 1))))
+              (multiple-value-bind (first period)
+                  (fd-merge-periods (car previous) (cdr previous) residue modulus)
+                (unless period (return-from clpfd-solve nil))
+                (setf (gethash var periods) (cons first period))))))))
+
     ;; Backtracking search with forward constraint checking
     (let ((env (make-hash-table :test 'equal)))
       (labels ((satisfies-all-p ()
@@ -100,8 +143,12 @@
                          (maphash (lambda (k val) (push (cons k val) sol)) env)
                          (push (nreverse sol) solutions)))
                      (let* ((v (car remaining))
-                            (dom (gethash v domains)))
-                       (loop for val from (fd-domain-min dom) to (fd-domain-max dom)
+                            (dom (gethash v domains))
+                            (class (gethash v periods (cons 0 1)))
+                            (period (cdr class))
+                            (lower (fd-domain-min dom))
+                            (first (+ lower (mod (- (car class) lower) period))))
+                       (loop for val from first to (fd-domain-max dom) by period
                              do (setf (gethash v env) val)
                                 (when (satisfies-all-p)
                                   (search-rec (cdr remaining)))
