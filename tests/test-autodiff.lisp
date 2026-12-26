@@ -43,3 +43,14 @@
     (declare (ignore rep))
     (assert-true (consp raw))
     (assert-equal opt '(ash x 1))))
+
+(deftest test-dual-div-scale-invariance
+  ;; Ratios and derivatives are exactly representable under binary rescaling.
+  ;; The denominator squared itself is not at these two finite scales.
+  (dolist (exponent '(0 700 -700))
+    (let* ((scale (scale-float 1.0d0 exponent))
+           (numerator (make-dual (* 3.0d0 scale) scale))
+           (denominator (make-dual (* 2.0d0 scale) (- scale)))
+           (quotient (dual-div numerator denominator)))
+      (assert-equal (dual-val quotient) 1.5d0)
+      (assert-equal (dual-dot quotient) 1.25d0))))
