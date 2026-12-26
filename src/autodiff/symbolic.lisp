@@ -21,27 +21,35 @@
           (cons '+ (mapcar (lambda (a) (diff-symbolic a wrt-var)) args)))
 
          (-
-          (if (= (length args) 1)
-              (list '- (diff-symbolic (first args) wrt-var))
-              (list '- (diff-symbolic (first args) wrt-var)
-                       (diff-symbolic (second args) wrt-var))))
+          (unless args (error 'athanor-error :message "Subtraction requires an operand"))
+          (cons '- (mapcar (lambda (a) (diff-symbolic a wrt-var)) args)))
 
          (*
-          (if (= (length args) 2)
-              (let ((u (first args))
-                    (v (second args)))
-                (list '+ (list '* (diff-symbolic u wrt-var) v)
-                         (list '* u (diff-symbolic v wrt-var))))
-              (diff-symbolic (list '* (first args) (cons '* (cdr args))) wrt-var)))
+          (case (length args)
+            (0 0)
+            (1 (diff-symbolic (first args) wrt-var))
+            (2 (let ((u (first args))
+                     (v (second args)))
+                 (list '+ (list '* (diff-symbolic u wrt-var) v)
+                          (list '* u (diff-symbolic v wrt-var)))))
+            (otherwise
+             (diff-symbolic (list '* (first args) (cons '* (cdr args))) wrt-var))))
 
          (/
-          (let ((u (first args))
-                (v (second args)))
-            (list '/
-                  (list '-
-                        (list '* (diff-symbolic u wrt-var) v)
-                        (list '* u (diff-symbolic v wrt-var)))
-                  (list 'expt v 2))))
+          (case (length args)
+            (0 (error 'athanor-error :message "Division requires an operand"))
+            (1 (diff-symbolic (list '/ 1 (first args)) wrt-var))
+            (2 (let ((u (first args))
+                     (v (second args)))
+                 (list '/
+                       (list '-
+                             (list '* (diff-symbolic u wrt-var) v)
+                             (list '* u (diff-symbolic v wrt-var)))
+                       (list 'expt v 2))))
+            (otherwise
+             (diff-symbolic
+              (reduce (lambda (a b) (list '/ a b)) args)
+              wrt-var))))
 
          (sin
           (let ((u (first args)))
