@@ -113,3 +113,27 @@
   (let ((l (if (= (interval-lo i1) +neg-inf+) (interval-lo i2) (interval-lo i1)))
         (h (if (= (interval-hi i1) +pos-inf+) (interval-hi i2) (interval-hi i1))))
     (make-interval l h)))
+
+
+(defun polynomial-unit-sign (coefficients)
+  "Return exact sign class and Bernstein hull for a rational polynomial
+on [0,1]. Unlike the floating interval domain, this standalone diagnostic
+never coerces its inputs to floats. :UNKNOWN does not prove a sign."
+  (unless (and (typep coefficients 'sequence) (<= (length coefficients) 33)
+               (every #'rationalp coefficients))
+    (error "Expected at most 33 exact rational coefficients"))
+  (let* ((cs (if (zerop (length coefficients)) #(0) (coerce coefficients 'vector)))
+         (n (1- (length cs)))
+         (bs (loop for k from 0 to n
+                   collect (loop with weight = 1
+                                 for i from 0 to k
+                                 sum (* weight (aref cs i))
+                                 when (< i k)
+                                   do (setf weight (* weight (/ (- k i) (- n i)))))))
+         (lo (apply #'min bs))
+         (hi (apply #'max bs)))
+    (values (cond ((and (zerop lo) (zerop hi)) :zero)
+                  ((plusp lo) :positive)
+                  ((minusp hi) :negative)
+                  (t :unknown))
+            lo hi)))
