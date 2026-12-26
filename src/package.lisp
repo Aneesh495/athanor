@@ -220,6 +220,7 @@
    #:interval-hull
    #:interval-contains-p
    #:polynomial-unit-sign
+   #:exact-coverage-diagnostics
    #:sign-domain
    #:sign-abstract
    #:affine-form

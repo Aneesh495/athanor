@@ -79,3 +79,30 @@
           (declare (ignore sign))
           (loop for i from 0 to 8 for x = (/ i 8) do
             (assert-true (<= lo (+ a (* b x) (* c x x)) hi))))))))
+
+(deftest test-exact-coverage-multiplicity-and-hull-gap
+  (assert-equal (multiple-value-list (exact-coverage-diagnostics '((0 3) (1 4) (2 3) (6 7))))
+                '(5 8 2 4 2))
+  (assert-equal (multiple-value-list (exact-coverage-diagnostics '((0 1/2) (1/4 3/4))))
+                '(3/4 1 1/4 1/4 0))
+  (assert-equal (multiple-value-list (exact-coverage-diagnostics '((0 0)))) '(0 0 0 0 0))
+  (assert-error (exact-coverage-diagnostics '((1 0))))
+  (assert-error (exact-coverage-diagnostics '((0.0d0 1))))
+  (let ((spans (loop for a from 0 to 4 append
+                 (loop for b from a to 4 collect (list a b)))))
+    (dolist (a spans)
+      (dolist (b spans)
+        (dolist (c spans)
+          (let* ((rs (list a b c))
+                 (depths (loop for p from 0 below 4 collect
+                           (count-if (lambda (r) (<= (first r) p (1- (second r)))) rs)))
+                 (occupied (remove 0 depths))
+                 (union (length occupied))
+                 (weighted (reduce #'+ depths))
+                 (overlap (count-if (lambda (n) (> n 1)) depths))
+                 (pairs (reduce #'+ (mapcar (lambda (n) (/ (* n (1- n)) 2)) depths))))
+            (multiple-value-bind (u w o p gap) (exact-coverage-diagnostics rs)
+              (declare (ignore gap))
+              (assert-equal (list u w o p) (list union weighted overlap pairs)))
+            (assert-equal (multiple-value-list (exact-coverage-diagnostics rs))
+                          (multiple-value-list (exact-coverage-diagnostics (reverse rs))))))))))
