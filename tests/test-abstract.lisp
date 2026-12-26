@@ -57,3 +57,25 @@
         (verify-overflow-free-integer '(* x 500) env 16)
       (declare (ignore iv))
       (assert-false safe))))
+
+
+(deftest test-exact-polynomial-sign-diagnostic
+  (assert-equal (multiple-value-list (polynomial-unit-sign '(1 -1 1)))
+                '(:positive 1/2 1))
+  (assert-equal (multiple-value-list (polynomial-unit-sign '(-1 1 -1)))
+                '(:negative -1 -1/2))
+  (assert-equal (multiple-value-list (polynomial-unit-sign '(0 1 -1)))
+                '(:unknown 0 1/2))
+  (assert-equal (multiple-value-list (polynomial-unit-sign '()))
+                '(:zero 0 0))
+  (assert-equal (multiple-value-list (polynomial-unit-sign '(1/3)))
+                '(:positive 1/3 1/3))
+  (assert-error (polynomial-unit-sign '(1.0d0 2)))
+  (assert-error (polynomial-unit-sign (make-list 34 :initial-element 1)))
+  (loop for a from -2 to 2 do
+    (loop for b from -2 to 2 do
+      (loop for c from -2 to 2 do
+        (multiple-value-bind (sign lo hi) (polynomial-unit-sign (list a b c))
+          (declare (ignore sign))
+          (loop for i from 0 to 8 for x = (/ i 8) do
+            (assert-true (<= lo (+ a (* b x) (* c x x)) hi))))))))

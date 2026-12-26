@@ -218,6 +218,7 @@
    #:interval-intersect
    #:interval-hull
    #:interval-contains-p
+   #:polynomial-unit-sign
    #:sign-domain
    #:sign-abstract
    #:affine-form
