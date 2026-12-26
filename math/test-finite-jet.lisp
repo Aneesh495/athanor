@@ -109,6 +109,14 @@
   (let ((a (make-jet 4 #(0 1 1))))
     (check (equalp (jet-coefficients (jet-revert a)) #(0 1 -1 2 -5)))
     (check (not (jet-reversion-certificate-p a (make-jet 4 #(0 1 -1 2 -4))))))
+  ;; A certificate predicate returns false for an incompatible mathematical
+  ;; witness; algebra operations still reject mismatched truncations.
+  (let ((a (make-jet 2 #(0 1 1))))
+    (check (not (jet-reversion-certificate-p a (make-jet 1 #(0 1)))))
+    (check (not (jet-reversion-certificate-p a nil)))
+    (check (not (jet-reversion-certificate-p nil a)))
+    (check (not (jet-reversion-certificate-p (jet-zero 0) (jet-zero 0))))
+    (check (jet-reversion-certificate-p a (make-jet 2 #(0 1 -1)))))
   (check (rejects (lambda () (jet-compose (jet-one 2) (jet-one 2)))))
   (check (rejects (lambda () (jet-revert (make-jet 2 #(0 0 1))))))
   (check (rejects (lambda () (jet-revert (jet-zero 33)))))
