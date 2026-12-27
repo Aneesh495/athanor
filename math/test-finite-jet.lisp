@@ -623,3 +623,45 @@
   (check (rejects (lambda () (complete-tree-degree-pgf-jet 3 4))))
   (format t "[PASS] COMPLETE-TREE-DEGREE-PGF 1441 literal trees and 195 coefficient cells~%"))
 (test-complete-tree-degree-pgf-jet)
+
+
+(defun test-binomial-shell-projection-jet ()
+  ;; Independent literal subset masks, not binomial overlap coefficients.
+  (let ((checks 0))
+    (loop for n from 0 to 8 do
+      (let ((mass (ash 1 n)))
+        (dolist (samples (list (loop for x from 0 to n collect 3)
+                               (loop for x from 0 to n collect (- n (* 2 x)))
+                               (loop for x from 0 to n collect (/ (* (if (evenp x) 1 -1)
+                                                                  (1+ x)) 3))))
+          (let ((jet (binomial-shell-projection-jet samples))
+                (energy 0))
+            (loop for k from 0 to n do
+              (let* ((fixed (1- (ash 1 k)))
+                     (literal (/ (loop for mask below mass
+                                       sum (* (nth (logcount mask) samples)
+                                              (if (evenp (logcount (logand fixed mask))) 1 -1)))
+                                 mass))
+                     (coefficient (jet-coefficient jet k)))
+                (incf checks)
+                (check (= coefficient literal))
+                (incf energy (* coefficient coefficient
+                                (loop for mask below mass count (= (logcount mask) k))))))
+            (loop for x from 0 to n do
+              (let ((fixed (1- (ash 1 x))))
+                (check (= (nth x samples)
+                          (loop for k from 0 to n
+                                sum (* (jet-coefficient jet k)
+                                       (loop for mask below mass
+                                             when (= (logcount mask) k)
+                                             sum (if (evenp (logcount (logand fixed mask))) 1 -1))))))))
+            (check (= energy (/ (loop for mask below mass
+                                      sum (expt (nth (logcount mask) samples) 2))
+                                mass)))))))
+    (check (= checks 135)))
+  (let ((jet (binomial-shell-projection-jet (loop for x from 0 to 64 collect (- 64 (* 2 x))))))
+    (loop for k from 0 to 64 do (check (= (jet-coefficient jet k) (if (= k 1) 1 0)))))
+  (check (rejects (lambda () (binomial-shell-projection-jet nil))))
+  (check (rejects (lambda () (binomial-shell-projection-jet '(1.0)))))
+  (format t "[PASS] BINOMIAL-SHELL-PROJECTION 135 exact literal coefficients, reconstruction and Parseval~%"))
+(test-binomial-shell-projection-jet)
