@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series))
+           #:nonnegative-prefix-series #:subset-coefficient-series))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -386,3 +386,28 @@
                    (incf (aref next (1- k)) mass)))
         (setf current next)))
     (make-jet length current)))
+
+
+(defun subset-binomial (n k)
+  (if (or (< k 0) (> k n)) 0
+      (loop with value = 1
+            for i from 1 to k
+            do (setf value (/ (* value (- (1+ n) i)) i))
+            finally (return value))))
+
+(defun subset-coefficient-series (n samples)
+  "Degree k is the total signed Mobius coefficient over k-element subsets.
+   First sum samples by cardinality, then use the binomial multiplicity
+   C(n-j,k-j) of supersets. No need to construct every individual coefficient."
+  (unless (and (integerp n) (<= 0 n 10) (typep samples 'sequence)
+               (= (length samples) (ash 1 n)) (every #'rationalp samples))
+    (error "Expected bounded exact subset samples"))
+  (let ((sums (make-array (1+ n) :initial-element 0)))
+    (dotimes (mask (ash 1 n))
+      (incf (aref sums (logcount mask)) (elt samples mask)))
+    (make-jet n
+              (loop for k from 0 to n
+                    collect (loop for j from 0 to k
+                                  sum (* (if (evenp (- k j)) 1 -1)
+                                         (subset-binomial (- n j) (- k j))
+                                         (aref sums j)))))))
