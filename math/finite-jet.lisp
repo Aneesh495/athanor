@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -633,3 +633,33 @@
                   (incf (aref coefficients d) (aref coefficients (- d denominator)))))))
           (replace out coefficients :start1 offset)
           (make-jet order out)))))
+
+
+(defun tableau-centered-mgf-jet (shape alphabet order)
+  "Exact centered moment-generating jet of the sum of 0-based labels in
+   uniformly chosen finite semistandard tableaux. The centered normalized
+   hook-content factor is sinh(a*t/2)/(a*t/2), divided by the corresponding
+   hook factor. This cancels odd powers and avoids materializing weights."
+  (check-order order)
+  (unless (and (<= order 16) (listp shape) (<= (length shape) 64)
+               (every (lambda (n) (and (integerp n) (<= 1 n 64))) shape)
+               (loop for rest on shape while (cdr rest) always (>= (first rest) (second rest)))
+               (integerp alphabet) (<= 0 alphabet 65))
+    (error "Expected bounded partition shape, alphabet and order 0..16"))
+  (when (> (length shape) alphabet)
+    (error "Empty tableau population has no normalized distribution"))
+  (labels ((factor (exponent)
+             (let ((coefficients (make-array (1+ order) :initial-element 0))
+                   (term 1))
+               (setf (aref coefficients 0) 1)
+               (loop for k from 2 to order by 2 do
+                 (setf term (/ (* term exponent exponent) (* 4 k (1+ k))))
+                 (setf (aref coefficients k) term))
+               (make-jet order coefficients))))
+    (let ((result (jet-one order)))
+      (loop for width in shape for i from 0 do
+        (loop for j below width do
+          (let ((a (+ alphabet j (- i)))
+                (b (+ (- width j) (count-if (lambda (w) (> w j)) (nthcdr (1+ i) shape)))))
+            (setf result (jet-mul result (jet-div (factor a) (factor b)))))))
+      result)))
