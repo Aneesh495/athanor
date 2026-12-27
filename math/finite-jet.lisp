@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -602,3 +602,34 @@
                  (= (length (remove-duplicates ends :test #'equal)) (length ends)))
       (error "Expected up to three distinct bounded abstract endpoint pairs"))
     (det (mapcar (lambda (a) (mapcar (lambda (b) (path-jet a b)) ends)) starts))))
+
+
+(defun rectangular-area-jet (width height rows order)
+  "Area polynomial of equally spaced ordered abstract lattice boundaries,
+   (0,i) to (WIDTH,HEIGHT+i), 0<=i<ROWS, through ORDER. The principal
+   specialization of a rectangular Schur polynomial is a shifted
+   hook-content product. Its unit factors permit formal coefficient
+   recurrence even when a numerical evaluation at z=1 would be 0/0."
+  (check-order order)
+  (unless (every (lambda (x) (and (integerp x) (<= 0 x 64)))
+                 (list width height rows))
+    (error "Expected dimensions 0..64"))
+  (let ((offset (/ (* (+ width height) rows (1- rows)) 2)))
+    (if (or (> offset order) (and (plusp height) (> rows (1+ width))))
+        (jet-zero order)
+        (let* ((degree (- order offset))
+               (coefficients (make-array (1+ degree) :initial-element 0))
+               (out (make-array (1+ order) :initial-element 0)))
+          (setf (aref coefficients 0) 1)
+          (loop for i from 1 to rows do
+            (loop for j from 1 to height do
+              (let ((numerator (+ width 1 j (- i)))
+                    (denominator (+ height rows 1 (- i) (- j))))
+                ;; Multiply by (1-z^numerator), then divide by the
+                ;; unit (1-z^denominator), truncating after each factor.
+                (loop for d from degree downto numerator do
+                  (decf (aref coefficients d) (aref coefficients (- d numerator))))
+                (loop for d from denominator to degree do
+                  (incf (aref coefficients d) (aref coefficients (- d denominator)))))))
+          (replace out coefficients :start1 offset)
+          (make-jet order out)))))

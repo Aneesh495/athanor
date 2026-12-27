@@ -736,3 +736,48 @@
   (check (rejects (lambda () (monotone-area-determinant-jet '((0 0)) '((9 1)) 5))))
   (format t "[PASS] MONOTONE-AREA-DETERMINANT 28272 literal coefficients and signed cancellation controls~%"))
 (test-monotone-area-determinant-jet)
+
+
+(defun test-rectangular-area-jet ()
+  ;; Independent literal semistandard tableaux (weak rows, strict columns)
+  ;; and the general signed lattice determinant on a smaller bounded domain.
+  (let ((controls 0) (population 0) (cells 0))
+    (loop for w from 0 to 4 do
+      (loop for h from 0 to 3 do
+        (loop for k from 0 to 4 do
+          (let* ((shift (/ (* (+ w h) k (1- k)) 2))
+                 (order (+ shift (* w h k)))
+                 (table (make-array (* h k) :initial-element 0))
+                 (expected (make-array (1+ order) :initial-element 0))
+                 (actual (rectangular-area-jet w h k order)))
+            (labels ((visit (i area)
+                       (if (= i (* h k))
+                           (progn (incf population)
+                                  (incf (aref expected (+ area (/ (* w k (1- k)) 2)))))
+                           (let ((lower (max (if (zerop (mod i h)) 0 (aref table (1- i)))
+                                             (if (< i h) 0 (1+ (aref table (- i h)))))))
+                             (loop for value from lower to w do
+                               (setf (aref table i) value)
+                               (visit (1+ i) (+ area value)))))))
+              (visit 0 0))
+            (incf controls)
+            (incf cells (1+ order))
+            (check (equalp expected (jet-coefficients actual)))
+            (check (every (lambda (x) (>= x 0)) expected))
+            (when (<= k 3)
+              (check (same actual
+                      (monotone-area-determinant-jet
+                       (loop for i below k collect (list 0 i))
+                       (loop for i below k collect (list w (+ h i))) order))))
+            (check (equalp (subseq expected 0 (1+ (min order 4)))
+                           (jet-coefficients (rectangular-area-jet w h k (min order 4)))))))))
+    (check (= controls 100)) (check (= population 823)) (check (= cells 1400)))
+  (check (equalp (jet-coefficients (rectangular-area-jet 2 2 2 12))
+                 #(0 0 0 0 1 1 2 1 1 0 0 0 0)))
+  (check (= 1 (jet-coefficient (rectangular-area-jet 12 10 4 256) 132)))
+  (check (= 1 (jet-coefficient (rectangular-area-jet 12 10 4 256) 133)))
+  (check (rejects (lambda () (rectangular-area-jet -1 2 3 4))))
+  (check (rejects (lambda () (rectangular-area-jet 1 2 65 4))))
+  (check (rejects (lambda () (rectangular-area-jet 1 2 3 257))))
+  (format t "[PASS] RECTANGULAR-AREA 100 literal tableau shapes, 823 tableaux, 1400 coefficients~%"))
+(test-rectangular-area-jet)
