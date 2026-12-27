@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -448,3 +448,25 @@
             do (setf result (* result (subset-binomial (+ total half) half)))
                (incf total half)
             finally (return result))))
+
+
+(defun primitive-binary-necklace-jet (length)
+  "Coefficient k is the number of cyclic orbits of primitive binary words
+   of LENGTH containing exactly k ones. Subtract words whose minimal
+   period divides a proper divisor; each primitive orbit has LENGTH words."
+  (unless (and (integerp length) (<= 1 length 60))
+    (error "Expected a bounded positive word length"))
+  (let ((primitive (make-array (1+ length) :initial-element nil)))
+    (loop for n from 1 to length when (zerop (mod length n)) do
+      (let ((counts (make-array (1+ n) :initial-element 0)))
+        (dotimes (k (1+ n))
+          (setf (aref counts k)
+                (- (subset-binomial n k)
+                   (loop for d from 1 below n
+                         when (and (zerop (mod n d))
+                                   (zerop (mod (* k d) n)))
+                         sum (aref (aref primitive d) (/ (* k d) n))))))
+        (setf (aref primitive n) counts)))
+    (make-jet length
+              (map 'vector (lambda (value) (/ value length))
+                   (aref primitive length)))))
