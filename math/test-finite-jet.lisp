@@ -421,3 +421,23 @@
   (check (rejects (lambda () (subset-coefficient-series 2 #(0 1)))))
   (format t "[PASS] SUBSET-COEFFICIENT-SERIES 278 literal signed-submask controls~%"))
 (test-subset-coefficient-series)
+
+
+(defun test-rational-gap-moment-jet ()
+  (loop for bound from 1 to 24 do
+    (let* ((grid (sort (remove-duplicates
+                        (loop for d from 1 to bound append
+                          (loop for a from 0 to d collect (/ a d)))) #'<))
+           (gaps (loop for (a b) on grid while b collect (- b a)))
+           (actual (rational-gap-moment-jet bound 4)))
+      (loop for k from 0 to 4 do
+        (check (= (jet-coefficient actual k)
+                  (loop for gap in gaps sum (expt gap k)))))
+      (check (= 1 (jet-coefficient actual 1)))))
+  (let ((jet (rational-gap-moment-jet 100 2)))
+    (check (= 3044 (jet-coefficient jet 0)))
+    (check (= 1 (jet-coefficient jet 1))))
+  (check (rejects (lambda () (rational-gap-moment-jet 0 1))))
+  (check (rejects (lambda () (rational-gap-moment-jet 2 9))))
+  (format t "[PASS] RATIONAL-GAP-MOMENTS 120 literal moment controls~%"))
+(test-rational-gap-moment-jet)

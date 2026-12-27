@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -411,3 +411,21 @@
                                   sum (* (if (evenp (- k j)) 1 -1)
                                          (subset-binomial (- n j) (- k j))
                                          (aref sums j)))))))
+
+
+(defun rational-gap-moment-jet (bound order)
+  "Exact first gap power sums on the bounded reduced rational grid.
+   Coefficient k is the sum of the kth powers of all consecutive gap
+   lengths, using the ordered coprime endpoint denominator pairs."
+  (unless (and (integerp bound) (<= 1 bound 128)
+               (integerp order) (<= 0 order 8))
+    (error "Invalid finite rational grid or moment order"))
+  (let ((moments (make-array (1+ order) :initial-element 0)))
+    (loop for b from 1 to bound do
+      (loop for d from (1+ (- bound b)) to bound
+            when (= 1 (gcd b d)) do
+              (loop with gap = (/ 1 (* b d))
+                    for k from 0 to order
+                    for term = 1 then (* term gap)
+                    do (incf (aref moments k) term))))
+    (make-jet order moments)))
