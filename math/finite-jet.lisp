@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -470,3 +470,18 @@
     (make-jet length
               (map 'vector (lambda (value) (/ value length))
                    (aref primitive length)))))
+
+
+(defun bounded-sum-moment-jet (caps)
+  "Raw zeroth, first and second moments of labelled integer tuples with
+   each coordinate between zero and its cap. The first two moments follow
+   from independent finite uniform coordinates, without expanding the histogram."
+  (unless (and (typep caps 'sequence) (<= (length caps) 12)
+               (every (lambda (x) (and (integerp x) (<= 0 x 8))) caps))
+    (error "Invalid bounded digit caps"))
+  (let* ((mass (reduce #'* caps :key #'1+ :initial-value 1))
+         (mean (/ (reduce #'+ caps :initial-value 0) 2))
+         (variance (/ (reduce #'+ caps :key (lambda (c) (* c (+ c 2)))
+                             :initial-value 0) 12)))
+    (make-jet 2 (vector mass (* mass mean)
+                        (* mass (+ (* mean mean) variance))))))
