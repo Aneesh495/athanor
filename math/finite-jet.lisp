@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet #:graph-determinant-reciprocal-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet #:graph-determinant-reciprocal-jet #:conditioned-singleton-pgf-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -752,3 +752,34 @@
       (setf (aref out k)
             (/ (loop for j from 1 to k sum (* (aref traces j) (aref out (- k j)))) k)))
     (make-jet order out)))
+
+
+(defun conditioned-singleton-pgf-jet (positions occupied)
+  "Exact normalized singleton-count polynomial conditional on OCCUPIED
+   nonempty labels in an artificial allocation of POSITIONS distinct slots.
+   Which labels were occupied cancels after conditioning. Each step assigns
+   a nonempty subset of still-unassigned positions to the next label.
+   Return NIL for an empty conditioned population, not a zero distribution."
+  (unless (and (integerp positions) (<= 0 positions 30)
+               (integerp occupied) (<= 0 occupied 12))
+    (error "Expected positions 0..30 and occupied labels 0..12"))
+  (let ((table (make-array (list (1+ positions) (1+ occupied))
+                           :initial-element 0)))
+    (setf (aref table 0 0) 1)
+    (dotimes (box occupied)
+      (let ((next (make-array (list (1+ positions) (1+ occupied))
+                              :initial-element 0)))
+        (dotimes (used (1+ positions))
+          (dotimes (singletons (1+ box))
+            (let ((mass (aref table used singletons)))
+              (unless (zerop mass)
+                (loop for size from 1 to (- positions used) do
+                  (incf (aref next (+ used size)
+                                      (+ singletons (if (= size 1) 1 0)))
+                        (* mass (subset-binomial (- positions used) size))))))))
+        (setf table next)))
+    (let* ((counts (loop for s from 0 to occupied collect
+                     (aref table positions s)))
+           (mass (reduce #'+ counts)))
+      (unless (zerop mass)
+        (make-jet occupied (mapcar (lambda (x) (/ x mass)) counts))))))
