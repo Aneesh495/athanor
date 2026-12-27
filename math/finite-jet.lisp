@@ -10,7 +10,7 @@
            #:jet-from-polynomial #:jet-rational-function #:jet-pade
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
-           #:finite-majorization-jet))
+           #:finite-majorization-jet #:finite-sample-continuations))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -343,3 +343,29 @@
                            histogram))
         (error "Finite histogram quotient did not close"))
       q)))
+
+
+(defun finite-sample-continuations (samples next-value)
+  "Return two exact finite polynomials in ascending monomial coefficients:
+   the degree < N interpolant and one matching NEXT-VALUE at N.
+   Both agree at 0..N-1. An unseen point is not implied by the prefix."
+  (unless (and (typep samples 'sequence) (<= 1 (length samples) 32)
+               (every #'rationalp samples) (rationalp next-value))
+    (error "Expected bounded rational samples and next value"))
+  (let* ((n (length samples))
+         (base (jet-zero n))
+         (vanishing (jet-one n)))
+    (dotimes (i n)
+      (let ((basis (jet-one n)) (denominator 1))
+        (dotimes (j n)
+          (unless (= i j)
+            (setf basis (jet-mul basis (make-jet n (list (- j) 1))))
+            (setf denominator (* denominator (- i j)))))
+        (setf base (jet-add base (jet-mul basis (make-jet n (list (/ (elt samples i) denominator)))))))
+      (setf vanishing (jet-mul vanishing (make-jet n (list (- i) 1)))))
+    (flet ((value (jet)
+             (reduce (lambda (acc c) (+ (* acc n) c))
+                     (reverse (jet-coefficients jet)) :initial-value 0)))
+      (let* ((delta (/ (- next-value (value base)) (value vanishing)))
+             (other (jet-add base (jet-mul vanishing (make-jet n (list delta))))))
+        (values (jet-coefficients base) (jet-coefficients other))))))
