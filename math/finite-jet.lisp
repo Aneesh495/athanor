@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -485,3 +485,16 @@
                              :initial-value 0) 12)))
     (make-jet 2 (vector mass (* mass mean)
                         (* mass (+ (* mean mean) variance))))))
+
+(defun fixed-point-pgf-jet (size)
+  "Taylor coefficients of the uniform permutation fixed-point probability
+   generating function about z=1. Each ordered r-tuple of fixed labels has
+   probability 1/(size)_r, so E[binomial(F,r)] = 1/r! for r<=size."
+  (unless (and (integerp size) (<= 0 size 64))
+    (error "Invalid finite permutation size"))
+  (let ((factorial 1)
+        (coeffs (make-array (1+ size) :initial-element 1)))
+    (loop for r from 1 to size do
+      (setf factorial (* factorial r)
+            (aref coeffs r) (/ factorial)))
+    (make-jet size coeffs)))
