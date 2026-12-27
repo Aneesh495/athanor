@@ -493,3 +493,31 @@
   (check (rejects (lambda () (primitive-binary-necklace-jet 61))))
   (format t "[PASS] PRIMITIVE-BINARY-NECKLACES 2046 literal words and exact length-60 control~%"))
 (test-primitive-binary-necklace-jet)
+
+
+(defun test-bounded-sum-moment-jet ()
+  (labels ((literal-sums (caps)
+             (if (endp caps) (list 0)
+                 (loop for d from 0 to (car caps) append
+                       (mapcar (lambda (tail) (+ d tail))
+                               (literal-sums (cdr caps))))))
+           (cap-vectors (n)
+             (if (zerop n) (list nil)
+                 (loop for d from 0 to 3 append
+                       (mapcar (lambda (tail) (cons d tail))
+                               (cap-vectors (1- n)))))))
+    (loop for n from 0 to 5 do
+      (dolist (caps (cap-vectors n))
+        (let* ((literal (literal-sums caps))
+               (jet (bounded-sum-moment-jet caps)))
+          (dotimes (k 3)
+            (check (= (jet-coefficient jet k)
+                      (loop for sum in literal sum (if (zerop k) 1 (expt sum k))))))))))
+  (let* ((jet (bounded-sum-moment-jet (make-list 12 :initial-element 8)))
+         (mass (jet-coefficient jet 0)))
+    (check (= mass 282429536481))
+    (check (= (jet-coefficient jet 1) (* 48 mass)))
+    (check (= (jet-coefficient jet 2) (* (+ (* 48 48) 80) mass))))
+  (check (rejects (lambda () (bounded-sum-moment-jet #(9)))))
+  (format t "[PASS] BOUNDED-SUM-MOMENTS 1365 literal populations~%"))
+(test-bounded-sum-moment-jet)
