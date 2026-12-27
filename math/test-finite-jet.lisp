@@ -441,3 +441,33 @@
   (check (rejects (lambda () (rational-gap-moment-jet 2 9))))
   (format t "[PASS] RATIONAL-GAP-MOMENTS 120 literal moment controls~%"))
 (test-rational-gap-moment-jet)
+
+
+(defun test-multiset-inversion-parity ()
+  (labels ((literal-sign (word)
+             (if (evenp (loop for tail on word
+                              sum (count-if (lambda (x) (< x (car tail))) (cdr tail))))
+                 1 -1))
+           (literal-words (counts prefix)
+             (if (every #'zerop counts)
+                 (literal-sign prefix)
+                 (loop for j below (length counts) when (plusp (aref counts j))
+                       sum (let ((next (copy-seq counts)))
+                             (decf (aref next j))
+                             (literal-words next (cons j prefix)))))))
+    (loop for a from 0 to 4 do
+      (loop for b from 0 to 4 do
+        (loop for c from 0 to 4 when (<= (+ a b c) 9) do
+          ;; Prefix is accumulated backwards; reversing changes parity
+          ;; by maximum inversions. The exact sign is restored here.
+          (let* ((counts (vector a b c))
+                 (degree (+ (* a b) (* a c) (* b c)))
+                 (expected (* (if (evenp degree) 1 -1)
+                              (literal-words counts nil))))
+            (check (= expected (multiset-inversion-parity counts))))))))
+  (check (= 34650 (multiset-inversion-parity '(8 8 8))))
+  (check (= 0 (multiset-inversion-parity '(3 3))))
+  (check (= 1 (multiset-inversion-parity #())))
+  (check (rejects (lambda () (multiset-inversion-parity #(-1)))))
+  (format t "[PASS] MULTISET-INVERSION-PARITY 115 literal signed populations~%"))
+(test-multiset-inversion-parity)
