@@ -521,3 +521,27 @@
   (check (rejects (lambda () (bounded-sum-moment-jet #(9)))))
   (format t "[PASS] BOUNDED-SUM-MOMENTS 1365 literal populations~%"))
 (test-bounded-sum-moment-jet)
+
+(defun test-fixed-point-pgf-jet ()
+  (labels ((perms (xs)
+             (if (endp xs) (list nil)
+                 (loop for x in xs append
+                       (mapcar (lambda (tail) (cons x tail))
+                               (perms (remove x xs))))))
+           (subsets (xs)
+             (if (endp xs) (list nil)
+                 (let ((rest (subsets (cdr xs))))
+                   (append rest (mapcar (lambda (s) (cons (car xs) s)) rest))))))
+    (loop for n from 0 to 8 do
+      (let* ((population (perms (loop for i below n collect i)))
+             (counts (make-array (1+ n) :initial-element 0))
+             (jet (fixed-point-pgf-jet n)))
+        (dolist (p population)
+          (let ((fixed (loop for x in p for i from 0 when (= x i) collect i)))
+            (dolist (s (subsets fixed)) (incf (aref counts (length s))))))
+        (loop for r from 0 to n do
+          (check (= (jet-coefficient jet r) (/ (aref counts r) (length population))))))))
+  (check (= 1/2432902008176640000 (jet-coefficient (fixed-point-pgf-jet 20) 20)))
+  (check (rejects (lambda () (fixed-point-pgf-jet 65))))
+  (format t "[PASS] FIXED-POINT-PGF 46234 literal permutations and fixed-subset counts~%"))
+(test-fixed-point-pgf-jet)
