@@ -471,3 +471,25 @@
   (check (rejects (lambda () (multiset-inversion-parity #(-1)))))
   (format t "[PASS] MULTISET-INVERSION-PARITY 115 literal signed populations~%"))
 (test-multiset-inversion-parity)
+
+
+(defun test-primitive-binary-necklace-jet ()
+  (loop for n from 1 to 10 do
+    (let ((counts (make-array (1+ n) :initial-element 0)))
+      (dotimes (mask (ash 1 n))
+        ;; Literal period test compares every pair of cyclic positions.
+        (unless (loop for d from 1 below n
+                      thereis (loop for i below n
+                                    always (eql (logbitp i mask)
+                                                (logbitp (mod (+ i d) n) mask))))
+          (incf (aref counts (logcount mask)))))
+      (let ((jet (primitive-binary-necklace-jet n)))
+        (dotimes (k (1+ n))
+          (check (= (jet-coefficient jet k) (/ (aref counts k) n)))))))
+  (let ((jet (primitive-binary-necklace-jet 60)))
+    (check (= (jet-coefficient jet 30) 1971076356825975))
+    (check (= (reduce #'+ (jet-coefficients jet)) 19215358392200893)))
+  (check (rejects (lambda () (primitive-binary-necklace-jet 0))))
+  (check (rejects (lambda () (primitive-binary-necklace-jet 61))))
+  (format t "[PASS] PRIMITIVE-BINARY-NECKLACES 2046 literal words and exact length-60 control~%"))
+(test-primitive-binary-necklace-jet)
