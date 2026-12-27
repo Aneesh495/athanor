@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -552,3 +552,53 @@
                                sum (* (subset-binomial n x)
                                       (aref values x) (shell x k)))
                          (* mass (subset-binomial n k))))))))
+
+
+(defun monotone-area-determinant-jet (starts ends order)
+  "Signed area-weight polynomial for vertex-disjoint finite abstract lattice
+   path tuples, truncated through ORDER. East steps at height y carry z^y;
+   north steps carry 1. The determinant cancels intersecting families
+   coefficient by coefficient. For arbitrary endpoints, signs matter.
+   This is an abstract combinatorial coefficient carrier, not routing."
+  (check-order order)
+  (labels ((point-p (p)
+             (and (listp p) (= (length p) 2)
+                  (every (lambda (x) (and (integerp x) (<= 0 x 8))) p)))
+           (path-jet (a b)
+             (destructuring-bind (x y) a
+               (destructuring-bind (u v) b
+                 (when (or (> x u) (> y v))
+                   (return-from path-jet (jet-zero order)))
+                 (let ((table (make-array '(9 9) :initial-element nil)))
+                   (loop for i from x to u do
+                     (loop for j from y to v do
+                       (setf (aref table i j)
+                             (if (and (= i x) (= j y))
+                                 (jet-one order)
+                                 (jet-add
+                                  (if (and (> i x) (<= j order))
+                                      (jet-mul (aref table (1- i) j)
+                                               (make-jet order (append (make-list j :initial-element 0) '(1))))
+                                      (jet-zero order))
+                                  (if (> j y) (aref table i (1- j))
+                                      (jet-zero order)))))))
+                   (aref table u v)))))
+           (det (rows)
+             (if (null rows) (jet-one order)
+                 (let ((total (jet-zero order)))
+                   (loop for entry in (first rows) for column from 0 do
+                     (let* ((minor (mapcar
+                                    (lambda (row)
+                                      (loop for value in row for i from 0
+                                            unless (= i column) collect value))
+                                    (rest rows)))
+                            (term (jet-mul entry (det minor))))
+                       (setf total (if (evenp column) (jet-add total term)
+                                      (jet-sub total term)))))
+                   total))))
+    (unless (and (= (length starts) (length ends)) (<= (length starts) 3)
+                 (every #'point-p starts) (every #'point-p ends)
+                 (= (length (remove-duplicates starts :test #'equal)) (length starts))
+                 (= (length (remove-duplicates ends :test #'equal)) (length ends)))
+      (error "Expected up to three distinct bounded abstract endpoint pairs"))
+    (det (mapcar (lambda (a) (mapcar (lambda (b) (path-jet a b)) ends)) starts))))
