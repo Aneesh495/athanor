@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet #:graph-determinant-reciprocal-jet #:conditioned-singleton-pgf-jet #:durfee-centered-area-mgf-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet #:graph-determinant-reciprocal-jet #:conditioned-singleton-pgf-jet #:durfee-centered-area-mgf-jet #:equal-neighbor-factorial-moment-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -813,3 +813,30 @@
                          (jet-div (unit-factor (+ (- width side) i))
                                   (unit-factor i))))))
       result)))
+
+(defun equal-neighbor-factorial-moment-jet (counts)
+  "Exact coefficients of E[(1+t)^B], where B counts neighboring equal
+   labels in a uniform finite word with fixed multiplicities. Contract
+   chosen occurrence bonds, then normalize by the total word mass."
+  (unless (and (listp counts) (<= (length counts) 8)
+               (every (lambda (x) (and (integerp x) (<= 0 x 24))) counts)
+               (<= (reduce #'+ counts :initial-value 0) 24))
+    (error "Expected bounded artificial multiplicities"))
+  (let* ((cap (reduce #'+ counts :initial-value 0
+                      :key (lambda (x) (max 0 (1- x)))))
+         (moments (make-array (1+ cap) :initial-element 0)))
+    (labels ((fact (n) (loop for i from 1 to n for f = i then (* f i)
+                             finally (return (if (zerop n) 1 f))))
+             (mass (sizes)
+               (/ (fact (reduce #'+ sizes :initial-value 0))
+                  (reduce #'* sizes :initial-value 1 :key #'fact)))
+             (walk (rest sizes bonds weight)
+               (if (null rest)
+                   (incf (aref moments bonds) (* weight (mass sizes)))
+                   (let* ((c (car rest)) (available (max 0 (1- c))))
+                     (loop for r from 0 to available do
+                       (walk (cdr rest) (cons (- c r) sizes) (+ bonds r)
+                             (* weight (subset-binomial available r))))))))
+      (walk counts nil 0 1))
+    (let ((total (aref moments 0)))
+      (make-jet cap (map 'vector (lambda (x) (/ x total)) moments)))))

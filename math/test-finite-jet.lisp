@@ -1033,3 +1033,48 @@
   (check (rejects (lambda () (durfee-centered-area-mgf-jet 20 20 10 17))))
   (format t "[PASS] DURFEE-CENTERED-MGF 3431 literal partitions, 980 exact coefficients~%"))
 (test-durfee-centered-area-mgf-jet)
+
+(defun test-equal-neighbor-factorial-moment-jet ()
+  (let ((words 0) (cells 0) (populations 0))
+    (loop for a from 0 to 3 do
+      (loop for b from 0 to 3 do
+        (loop for c from 0 to 3 do
+          (loop for d from 0 to 3 do
+            (let* ((counts (list a b c d)) (n (+ a b c d)))
+              (when (<= n 8)
+                (let* ((remaining (coerce counts 'vector))
+                       (cap (reduce #'+ counts :key (lambda (x) (max 0 (1- x)))))
+                       (hist (make-array (1+ cap) :initial-element 0)))
+                  (labels ((walk (left last neighbors)
+                             (if (zerop left)
+                                 (progn (incf (aref hist neighbors)) (incf words))
+                                 (dotimes (symbol 4)
+                                   (when (plusp (aref remaining symbol))
+                                     (decf (aref remaining symbol))
+                                     (walk (1- left) symbol (+ neighbors (if (= symbol last) 1 0)))
+                                     (incf (aref remaining symbol)))))))
+                    (walk n -1 0))
+                  (let ((mass (reduce #'+ hist))
+                        (jet (equal-neighbor-factorial-moment-jet counts)))
+                    (dotimes (k (1+ cap))
+                      (check (= (jet-coefficient jet k)
+                                (/ (loop for j from k to cap sum
+                                     (* (aref hist j) (subset-binomial j k))) mass)))
+                      (incf cells)))
+                  (incf populations))))))))
+    (check (= words 52657)) (check (= cells 789)) (check (= populations 221)))
+  (let ((a (equal-neighbor-factorial-moment-jet '(12 6 6)))
+        (b (equal-neighbor-factorial-moment-jet '(10 10 4))))
+    (check (= (jet-coefficient a 1) (jet-coefficient b 1) 8))
+    (check (/= (jet-coefficient a 2) (jet-coefficient b 2)))
+    ;; Evaluation at t=-1 selects precisely the zero-neighbor event.
+    (flet ((zero-mass (jet)
+             (loop for k from 0 to (jet-order jet) sum
+               (* (if (evenp k) 1 -1) (jet-coefficient jet k)))))
+      (check (= (zero-mass a) (/ 7392 2498640144)))
+      (check (= (zero-mass b) (/ 74448 1963217256)))
+      (check (zerop (zero-mass (equal-neighbor-factorial-moment-jet '(13 6 5)))))))
+  (check (equalp (jet-coefficients (equal-neighbor-factorial-moment-jet nil)) #(1)))
+  (check (rejects (lambda () (equal-neighbor-factorial-moment-jet '(-1)))))
+  (format t "[PASS] EQUAL-NEIGHBOR-BOND-JET 52657 literal words, 789 normalized exact coefficients~%"))
+(test-equal-neighbor-factorial-moment-jet)
