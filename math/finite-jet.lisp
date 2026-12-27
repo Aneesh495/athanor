@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet #:graph-determinant-reciprocal-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -715,3 +715,40 @@
                       (* inversion-weight inversion-weight var-i)
                       (* 2 descent-weight inversion-weight cov))))
     (make-jet 2 (list 1 0 (/ variance 2)))))
+
+(defun graph-determinant-reciprocal-jet (rows order)
+  "Exact Taylor coefficients of 1/det(I-tA) for a bounded simple
+   undirected graph on artificial integer labels. From the identity
+   H'(t)/H(t)=sum_{k>=1} tr(A^k)t^(k-1), obtain
+   k*h_k=sum_{j=1}^k tr(A^j)*h_(k-j).
+   No eigenvalues, floating-point approximation or graph reconstruction."
+  (check-order order)
+  (unless (and (typep rows 'sequence) (<= (length rows) 10) (<= order 64)
+               (every (lambda (row) (and (typep row 'sequence)
+                                          (= (length row) (length rows))
+                                          (every (lambda (x) (and (integerp x) (<= 0 x 1))) row)))
+                      rows))
+    (error "Expected bounded square binary adjacency matrix"))
+  (let* ((n (length rows))
+         (a (map 'vector (lambda (row) (coerce row 'vector)) rows))
+         (power (make-array (list n n) :initial-element 0))
+         (traces (make-array (1+ order) :initial-element 0))
+         (out (make-array (1+ order) :initial-element 0)))
+    (dotimes (i n)
+      (unless (zerop (aref (aref a i) i)) (error "Expected no loops"))
+      (dotimes (j n)
+        (unless (= (aref (aref a i) j) (aref (aref a j) i))
+          (error "Expected symmetric adjacency matrix")))
+      (setf (aref power i i) 1))
+    (setf (aref out 0) 1)
+    (loop for k from 1 to order do
+      (let ((next (make-array (list n n) :initial-element 0)))
+        (dotimes (i n)
+          (dotimes (j n)
+            (setf (aref next i j)
+                  (loop for q below n sum (* (aref power i q) (aref (aref a q) j))))))
+        (setf power next
+              (aref traces k) (loop for i below n sum (aref power i i))))
+      (setf (aref out k)
+            (/ (loop for j from 1 to k sum (* (aref traces j) (aref out (- k j)))) k)))
+    (make-jet order out)))
