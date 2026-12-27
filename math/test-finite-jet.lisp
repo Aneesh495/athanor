@@ -869,3 +869,41 @@
   (check (rejects (lambda () (multiset-descent-moment-jet '(65 64)))))
   (format t "[PASS] MULTISET-DESCENT-MOMENTS 495 populations, 87381 literal words, 1485 coefficients~%"))
 (test-multiset-descent-moment-jet)
+
+(defun test-multiset-descent-inversion-projection-jet ()
+  (let ((cases 0) (words 0) (cells 0))
+    (loop for a from 0 to 8 do
+      (loop for b from 0 to (- 8 a) do
+        (loop for c from 0 to (- 8 a b) do
+          (loop for d from 0 to (- 8 a b c) do
+            (let ((counts (vector a b c d)) (stats nil))
+              (labels ((visit (remaining prefix)
+                         (if (every #'zerop remaining)
+                             (let* ((w (reverse prefix))
+                                    (ds (loop for (x y) on w while y count (> x y)))
+                                    (is (loop for tail on w sum
+                                              (count-if (lambda (y) (> (car tail) y)) (cdr tail)))))
+                               (push (list ds is) stats))
+                             (loop for j below (length remaining)
+                                   when (plusp (aref remaining j)) do
+                                     (let ((next (copy-seq remaining)))
+                                       (decf (aref next j))
+                                       (visit next (cons j prefix)))))))
+                (visit counts nil))
+              (dolist (weights '((1 0) (0 1) (1 1) (1 -1) (2/3 -5/7)))
+                (destructuring-bind (u v) weights
+                  (let* ((values (mapcar (lambda (s) (+ (* u (first s)) (* v (second s)))) stats))
+                         (mass (length values))
+                         (mean (/ (reduce #'+ values) mass))
+                         (var (/ (reduce #'+ values :key (lambda (x) (expt (- x mean) 2))) mass))
+                         (jet (multiset-descent-inversion-projection-jet counts u v)))
+                    (check (equalp (jet-coefficients jet) (vector 1 0 (/ var 2))))
+                    (incf cells 3))))
+              (incf cases) (incf words (length stats)))))))
+    (check (= cases 495)) (check (= words 87381)) (check (= cells 7425)))
+  (check (equalp (jet-coefficients (multiset-descent-inversion-projection-jet #(1 1) 1 -1)) #(1 0 0)))
+  (check (equalp (jet-coefficients (multiset-descent-inversion-projection-jet #() 1 1)) #(1 0 0)))
+  (check (rejects (lambda () (multiset-descent-inversion-projection-jet #(-1) 1 1))))
+  (check (rejects (lambda () (multiset-descent-inversion-projection-jet #(1 1) 1.0 1))))
+  (format t "[PASS] JOINT-DESCENT-INVERSION-PROJECTION 495 populations, 87381 literal words, 7425 coefficients~%"))
+(test-multiset-descent-inversion-projection-jet)
