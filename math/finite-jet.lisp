@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -692,3 +692,26 @@
                          0))
            (second (+ mean adjacent disjoint)))
       (make-jet 2 (list 1 mean (/ second 2))))))
+
+(defun multiset-descent-inversion-projection-jet (counts descent-weight inversion-weight)
+  "Centered exact second-order MGF of a*D + b*I for strict descents D
+   and strict inversions I of uniformly selected distinct multiset words.
+   Cov(D,I) = E[D]/2: an unequal adjacent swap changes I by one,
+   and reversal preserves the number of unequal neighbors while
+   complementing I. The inversion variance follows the Gaussian
+   multinomial factors. Rational weights may be negative."
+  (unless (and (rationalp descent-weight) (rationalp inversion-weight))
+    (error "Expected exact rational projection weights"))
+  (let* ((descent (multiset-descent-moment-jet counts))
+         (n (reduce #'+ counts :initial-value 0))
+         (mean-d (jet-coefficient descent 1))
+         (var-d (- (* 2 (jet-coefficient descent 2)) (* mean-d mean-d)))
+         (cov (/ mean-d 2))
+         (var-i (/ (- (* n (1- n) (+ (* 2 n) 5))
+                       (reduce #'+ counts :initial-value 0
+                               :key (lambda (m) (* m (1- m) (+ (* 2 m) 5)))))
+                    72))
+         (variance (+ (* descent-weight descent-weight var-d)
+                      (* inversion-weight inversion-weight var-i)
+                      (* 2 descent-weight inversion-weight cov))))
+    (make-jet 2 (list 1 0 (/ variance 2)))))
