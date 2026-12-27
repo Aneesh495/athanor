@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -509,3 +509,22 @@
       (let* ((mean (/ (1+ size) 2))
              (variance (/ (1- (* size size)) (* 4 (1- (* 2 size))))))
         (make-jet 2 (vector 1 mean (+ (* mean mean) variance))))))
+
+
+(defun complete-tree-degree-pgf-jet (size selected)
+  "Taylor coefficients about z=1 of the sum of degrees of SELECTED
+   distinguished labels in a uniformly chosen labelled tree on SIZE vertices.
+   The Prufer word has SIZE-2 positions, each independently uniform, hence
+   the polynomial is z^SELECTED * (1-SELECTED/SIZE+SELECTED/SIZE*z)^(SIZE-2).
+   Exact rational coefficients; only finite complete abstract graphs."
+  (unless (and (integerp size) (<= 2 size 64)
+               (integerp selected) (<= 0 selected size))
+    (error "Expected 2..64 labels and a valid selected cardinality"))
+  (let* ((order (- (* 2 size) 2))
+         (probability (/ selected size)))
+    (make-jet order
+              (loop for r from 0 to order collect
+                    (loop for j from 0 to (- size 2)
+                          sum (* (subset-binomial selected (- r j))
+                                 (subset-binomial (- size 2) j)
+                                 (expt probability j)))))))
