@@ -312,3 +312,37 @@
   (check (rejects (lambda () (polynomial-endpoint-orders #(1) 1 1))))
   (format t "[PASS] ENDPOINT-ORDERS 1008 exact factored polynomial interval controls~%"))
 (test-polynomial-endpoint-orders)
+
+
+(defun test-majorization-histogram-quotient ()
+  (labels ((samples (n lo)
+             (if (zerop n) (list nil)
+                 (loop for x from lo to 6 append
+                   (mapcar (lambda (tail) (cons x tail)) (samples (1- n) x)))))
+           (hinge (xs threshold)
+             (reduce #'+ xs :key (lambda (x) (max 0 (- x threshold))) :initial-value 0)))
+    (let ((checked 0) (crossing 0))
+      (loop for n from 1 to 5 do
+        (let ((groups (make-hash-table)))
+          (dolist (xs (samples n 0)) (push xs (gethash (reduce #'+ xs) groups)))
+          (maphash
+           (lambda (mass group)
+             (declare (ignore mass))
+             (dolist (a group)
+               (dolist (b group)
+                 (let* ((q (finite-majorization-jet a b))
+                        (cs (jet-coefficients q)))
+                   (incf checked)
+                   (loop for k from 0 to (jet-order q) do
+                     (check (= (aref cs k) (- (hinge a (1+ k)) (hinge b (1+ k))))))
+                   (when (and (some #'plusp cs) (some #'minusp cs))
+                     (incf crossing))))))
+           groups)))
+      (check (= checked 13933))
+      (check (= crossing 1990))))
+  (let ((q (finite-majorization-jet '(0 3 3) '(1 1 4))))
+    (check (= (jet-coefficient q 0) 1))
+    (check (= (jet-coefficient q 2) -1)))
+  (check (rejects (lambda () (finite-majorization-jet '(1) '(2)))))
+  (format t "[PASS] MAJORIZATION-JET 13933 exact hinge quotient controls and 1990 crossings~%"))
+(test-majorization-histogram-quotient)

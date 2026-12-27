@@ -9,7 +9,8 @@
            #:jet-compose #:jet-revert #:jet-reversion-certificate-p
            #:jet-from-polynomial #:jet-rational-function #:jet-pade
            #:jet-pade-certificate-p #:jet-partition-series
-           #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders))
+           #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
+           #:finite-majorization-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -313,3 +314,32 @@
          (i (position-if-not #'zerop left))
          (j (position-if-not #'zerop right)))
     (values i j (aref left i) (aref right j))))
+
+
+(defun finite-majorization-jet (a b)
+  "For equal-mass bounded nonnegative integer samples, divide the exact
+   difference of their histogram polynomials by (1-z)^2. The quotient
+   coefficients are hinge differences at consecutive integer thresholds;
+   mixed signs are a witness of incomparability. The full finite support
+   is known here, not inferred from a truncated observation."
+  (unless (and (typep a 'sequence) (typep b 'sequence)
+               (<= 1 (length a) 32) (= (length a) (length b))
+               (every (lambda (x) (and (integerp x) (<= 0 x 64))) a)
+               (every (lambda (x) (and (integerp x) (<= 0 x 64))) b)
+               (= (reduce #'+ a) (reduce #'+ b)))
+    (error "Expected bounded equal-mass integer vectors"))
+  (let* ((maximum (max (reduce #'max a) (reduce #'max b)))
+         (order (max 2 (1+ maximum)))
+         (histogram (make-array (1+ order) :initial-element 0)))
+    (map nil (lambda (x) (incf (aref histogram x))) a)
+    (map nil (lambda (x) (decf (aref histogram x))) b)
+    (let ((q (jet-div (make-jet order histogram)
+                      (make-jet order #(1 -2 1)))))
+      ;; Equal count and equal first moment force the tail to vanish.
+      (unless (and (zerop (jet-coefficient q (1- order)))
+                   (zerop (jet-coefficient q order))
+                   (equalp (jet-coefficients
+                             (jet-mul q (make-jet order #(1 -2 1))))
+                           histogram))
+        (error "Finite histogram quotient did not close"))
+      q)))
