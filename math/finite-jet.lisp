@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -528,3 +528,27 @@
                           sum (* (subset-binomial selected (- r j))
                                  (subset-binomial (- size 2) j)
                                  (expt probability j)))))))
+
+
+(defun binomial-shell-projection-jet (samples)
+  "Exact coefficients in the orthogonal Krawtchouk basis for a radial
+   rational function on uniformly weighted finite abstract labels.
+   The coefficient of order k is the mean signed overlap of a fixed
+   k-subset. The jet is a coefficient carrier, not a Taylor approximation."
+  (unless (and (typep samples 'sequence) (<= 1 (length samples) 65)
+               (every #'rationalp samples))
+    (error "Expected 1..65 rational shell samples"))
+  (let* ((n (1- (length samples)))
+         (values (coerce samples 'vector))
+         (mass (expt 2 n)))
+    (labels ((shell (x k)
+               (loop for j from 0 to k
+                     sum (* (if (evenp j) 1 -1)
+                            (subset-binomial x j)
+                            (subset-binomial (- n x) (- k j))))))
+      (make-jet n
+                (loop for k from 0 to n collect
+                      (/ (loop for x from 0 to n
+                               sum (* (subset-binomial n x)
+                                      (aref values x) (shell x k)))
+                         (* mass (subset-binomial n k))))))))
