@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -429,3 +429,22 @@
                     for term = 1 then (* term gap)
                     do (incf (aref moments k) term))))
     (make-jet order moments)))
+
+
+(defun multiset-inversion-parity (counts)
+  "Exact even-minus-odd strict inversion count of distinct abstract words.
+   Pair adjacent slots from the beginning. Swap the first unequal pair
+   to cancel opposite signs. Survivors have equal pairs and at most one
+   odd multiplicity, whose unmatched symbol occupies the final slot."
+  (unless (and (typep counts 'sequence) (<= (length counts) 64)
+               (every (lambda (x) (and (integerp x) (<= 0 x 256))) counts)
+               (<= (reduce #'+ counts :initial-value 0) 256))
+    (error "Expected bounded integer multiplicities"))
+  (if (> (count-if #'oddp counts) 1)
+      0
+      (loop with total = 0 with result = 1
+            for m across (coerce counts 'vector)
+            for half = (floor m 2)
+            do (setf result (* result (subset-binomial (+ total half) half)))
+               (incf total half)
+            finally (return result))))
