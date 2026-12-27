@@ -834,3 +834,38 @@
   (check (rejects (lambda () (tableau-centered-mgf-jet '(2) 5 17))))
   (format t "[PASS] TABLEAU-CENTERED-MGF 420 shapes, 27197 literal tableaux and 1764 coefficients~%"))
 (test-tableau-centered-mgf-jet)
+
+
+(defun test-multiset-descent-moment-jet ()
+  (let ((cases 0) (words 0) (cells 0))
+    (loop for a from 0 to 8 do
+      (loop for b from 0 to (- 8 a) do
+        (loop for c from 0 to (- 8 a b) do
+          (loop for d from 0 to (- 8 a b c) do
+            (let* ((counts (vector a b c d))
+                   (mass 0) (first 0) (second 0))
+              ;; Literal recursive words count every strict adjacent descent.
+              (labels ((visit (remaining previous descents)
+                         (if (every #'zerop remaining)
+                             (progn (incf mass) (incf first descents)
+                                    (incf second (* descents descents)))
+                             (loop for j below (length remaining)
+                                   when (plusp (aref remaining j)) do
+                                     (let ((next (copy-seq remaining)))
+                                       (decf (aref next j))
+                                       (visit next j (+ descents (if (> previous j) 1 0))))))))
+                (visit counts -1 0))
+              (let ((jet (multiset-descent-moment-jet counts)))
+                (check (= 1 (jet-coefficient jet 0)))
+                (check (= (/ first mass) (jet-coefficient jet 1)))
+                (check (= (/ second (* 2 mass)) (jet-coefficient jet 2))))
+              (incf cases) (incf words mass) (incf cells 3))))))
+    (check (= cases 495)) (check (= words 87381)) (check (= cells 1485)))
+  (let ((jet (multiset-descent-moment-jet '(8 8 8 8))))
+    (check (equalp (jet-coefficients jet) #(1 12 2272/31)))
+    (check (= (- (* 2 (jet-coefficient jet 2)) (expt (jet-coefficient jet 1) 2)) 80/31)))
+  (check (equalp (jet-coefficients (multiset-descent-moment-jet #())) #(1 0 0)))
+  (check (rejects (lambda () (multiset-descent-moment-jet #(-1)))))
+  (check (rejects (lambda () (multiset-descent-moment-jet '(65 64)))))
+  (format t "[PASS] MULTISET-DESCENT-MOMENTS 495 populations, 87381 literal words, 1485 coefficients~%"))
+(test-multiset-descent-moment-jet)

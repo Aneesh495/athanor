@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -663,3 +663,32 @@
                 (b (+ (- width j) (count-if (lambda (w) (> w j)) (nthcdr (1+ i) shape)))))
             (setf result (jet-mul result (jet-div (factor a) (factor b)))))))
       result)))
+
+
+(defun multiset-descent-moment-jet (counts)
+  "Exact moment-generating jet through order two for strict neighboring
+   descents of uniformly selected distinct multiset words. Overlapping
+   adjacent pairs require three distinct values; disjoint pairs remove
+   two chosen symbols from the remaining population. No histogram or
+   word enumeration is needed."
+  (unless (and (typep counts 'sequence) (<= (length counts) 16)
+               (every (lambda (x) (and (integerp x) (<= 0 x 128))) counts)
+               (<= (reduce #'+ counts :initial-value 0) 128))
+    (error "Expected at most 16 bounded multiplicities totaling at most 128"))
+  (let* ((v (coerce counts 'vector))
+         (n (reduce #'+ v :initial-value 0))
+         (pairs 0) (triples 0) (shared 0))
+    (loop for i below (length v) do
+      (loop for j below i do
+        (let* ((a (aref v i)) (b (aref v j)) (product (* a b)))
+          (incf pairs product)
+          (incf shared (* product (+ a b)))
+          (loop for k below j do (incf triples (* product (aref v k)))))))
+    (let* ((mean (if (plusp n) (/ pairs n) 0))
+           (adjacent (if (>= n 3) (/ (* 2 triples) (* n (1- n))) 0))
+           (disjoint (if (>= n 4)
+                         (/ (+ (* pairs (+ pairs (* -2 n) 1)) shared)
+                            (* n (1- n)))
+                         0))
+           (second (+ mean adjacent disjoint)))
+      (make-jet 2 (list 1 mean (/ second 2))))))
