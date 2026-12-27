@@ -346,3 +346,35 @@
   (check (rejects (lambda () (finite-majorization-jet '(1) '(2)))))
   (format t "[PASS] MAJORIZATION-JET 13933 exact hinge quotient controls and 1990 crossings~%"))
 (test-majorization-histogram-quotient)
+
+
+(defun test-finite-sample-continuation-ambiguity ()
+  (labels ((samples (n)
+             (if (zerop n) (list nil)
+                 (loop for x from -2 to 2 append
+                   (mapcar (lambda (tail) (cons x tail)) (samples (1- n))))))
+           (evaluate (cs x)
+             (loop for c across cs for j from 0 sum (* c (expt x j)))))
+    (let ((checked 0))
+      (loop for n from 1 to 4 do
+        (dolist (xs (samples n))
+          (loop for next from -2 to 2 do
+            (multiple-value-bind (base other) (finite-sample-continuations xs next)
+              (incf checked)
+              (check (zerop (aref base n)))
+              (dotimes (i n)
+                (check (= (nth i xs) (evaluate base i) (evaluate other i))))
+              (check (= next (evaluate other n)))
+              (check (= (evaluate base n)
+                        (loop for i below n
+                              sum (* (if (evenp (- n 1 i)) 1 -1)
+                                     (independent-binomial n i) (nth i xs)))))))))
+      (check (= checked 3900)))
+    (multiple-value-bind (a b) (finite-sample-continuations #(1 -1 -2 -2) 0)
+      (check (= (evaluate a 4) -1))
+      (check (= (evaluate b 4) 0))
+      (check (not (equalp a b))))
+    (check (rejects (lambda () (finite-sample-continuations #() 1))))
+    (check (rejects (lambda () (finite-sample-continuations #(1.0) 2)))))
+  (format t "[PASS] SAMPLE-CONTINUATIONS 3900 exact competing continuations~%"))
+(test-finite-sample-continuation-ambiguity)
