@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet #:graph-determinant-reciprocal-jet #:conditioned-singleton-pgf-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet #:complete-tree-degree-pgf-jet #:binomial-shell-projection-jet #:monotone-area-determinant-jet #:rectangular-area-jet #:tableau-centered-mgf-jet #:multiset-descent-moment-jet #:multiset-descent-inversion-projection-jet #:graph-determinant-reciprocal-jet #:conditioned-singleton-pgf-jet #:durfee-centered-area-mgf-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -783,3 +783,33 @@
            (mass (reduce #'+ counts)))
       (unless (zerop mass)
         (make-jet occupied (mapcar (lambda (x) (/ x mass)) counts))))))
+
+
+(defun durfee-centered-area-mgf-jet (rows columns side order)
+  "Exact centered area MGF jet of uniformly selected artificial partitions
+   in a rectangle with fixed largest-square side. The two residual
+   rectangles produce independent Gaussian binomial products.
+   Each centered normalized factor is sinh(a*t/2)/(a*t/2), divided
+   by the corresponding denominator factor. No enumeration of areas."
+  (check-order order)
+  (unless (and (<= order 16)
+               (every (lambda (x) (and (integerp x) (<= 0 x 20)))
+                      (list rows columns side))
+               (<= side (min rows columns)))
+    (error "Expected two dimensions 0..20, a valid square, and order 0..16"))
+  (labels ((unit-factor (exponent)
+             (let ((coefficients (make-array (1+ order) :initial-element 0))
+                   (term 1))
+               (setf (aref coefficients 0) 1)
+               (loop for k from 2 to order by 2 do
+                 (setf term (/ (* term exponent exponent) (* 4 k (1+ k))))
+                 (setf (aref coefficients k) term))
+               (make-jet order coefficients))))
+    (let ((result (jet-one order)))
+      (dolist (width (list rows columns))
+        (loop for i from 1 to side do
+          (setf result
+                (jet-mul result
+                         (jet-div (unit-factor (+ (- width side) i))
+                                  (unit-factor i))))))
+      result)))
