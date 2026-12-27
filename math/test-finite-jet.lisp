@@ -545,3 +545,33 @@
   (check (rejects (lambda () (fixed-point-pgf-jet 65))))
   (format t "[PASS] FIXED-POINT-PGF 46234 literal permutations and fixed-subset counts~%"))
 (test-fixed-point-pgf-jet)
+
+(defun test-dyck-peak-moment-jet ()
+  ;; Enumerate prefixes by literal symbol choices; evaluate peaks only at leaves.
+  (labels ((visit (size up down previous peaks counts)
+             (if (and (= up size) (= down size))
+                 (incf (aref counts peaks))
+                 (progn
+                   (when (< up size)
+                     (visit size (1+ up) down :up peaks counts))
+                   (when (< down up)
+                     (visit size up (1+ down) :down
+                            (+ peaks (if (eq previous :up) 1 0)) counts))))))
+    (let ((total 0))
+      (loop for n from 0 to 8 do
+        (let* ((counts (make-array (1+ n) :initial-element 0))
+               (jet (dyck-peak-moment-jet n)))
+          (visit n 0 0 nil 0 counts)
+          (let ((mass (reduce #'+ counts)))
+            (incf total mass)
+            (dotimes (r 3)
+              (check (= (jet-coefficient jet r)
+                        (/ (loop for k from 0 to n
+                                 sum (* (aref counts k) (if (zerop r) 1 (expt k r))))
+                           mass)))))))
+      (check (= total 2056))))
+  (check (= 21/2 (jet-coefficient (dyck-peak-moment-jet 20) 1)))
+  (check (= (+ 441/4 399/156) (jet-coefficient (dyck-peak-moment-jet 20) 2)))
+  (check (rejects (lambda () (dyck-peak-moment-jet 65))))
+  (format t "[PASS] DYCK-PEAK-MOMENTS 2056 literal balanced words~%"))
+(test-dyck-peak-moment-jet)

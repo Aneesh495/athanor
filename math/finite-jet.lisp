@@ -11,7 +11,7 @@
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
            #:finite-majorization-jet #:finite-sample-continuations
-           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet))
+           #:nonnegative-prefix-series #:subset-coefficient-series #:rational-gap-moment-jet #:multiset-inversion-parity #:primitive-binary-necklace-jet #:bounded-sum-moment-jet #:fixed-point-pgf-jet #:dyck-peak-moment-jet))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -498,3 +498,14 @@
       (setf factorial (* factorial r)
             (aref coeffs r) (/ factorial)))
     (make-jet size coeffs)))
+
+(defun dyck-peak-moment-jet (size)
+  "Zeroth, first and second raw moments of the normalized peak count law
+   on nonnegative balanced words of semilength SIZE. Exact rational values."
+  (unless (and (integerp size) (<= 0 size 64))
+    (error "Invalid finite balanced-word size"))
+  (if (zerop size)
+      (make-jet 2 #(1 0 0))
+      (let* ((mean (/ (1+ size) 2))
+             (variance (/ (1- (* size size)) (* 4 (1- (* 2 size))))))
+        (make-jet 2 (vector 1 mean (+ (* mean mean) variance))))))
