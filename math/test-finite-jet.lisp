@@ -575,3 +575,51 @@
   (check (rejects (lambda () (dyck-peak-moment-jet 65))))
   (format t "[PASS] DYCK-PEAK-MOMENTS 2056 literal balanced words~%"))
 (test-dyck-peak-moment-jet)
+
+
+(defun test-complete-tree-degree-pgf-jet ()
+  ;; Literal edge subsets and vertex relabelling, independent of Prufer words.
+  (labels ((choose-edges (es k)
+             (cond ((zerop k) (list nil))
+                   ((< (length es) k) nil)
+                   (t (append (mapcar (lambda (rest) (cons (car es) rest))
+                                      (choose-edges (cdr es) (1- k)))
+                              (choose-edges (cdr es) k)))))
+           (tree-p (n es)
+             (let ((labels (coerce (loop for i below n collect i) 'vector)))
+               (dolist (edge es t)
+                 (let ((a (aref labels (car edge))) (b (aref labels (cdr edge))))
+                   (when (= a b) (return-from tree-p nil))
+                   (dotimes (i n)
+                     (when (= (aref labels i) b) (setf (aref labels i) a)))))))
+           (literal-binomial (n k)
+             (if (or (< k 0) (> k n)) 0
+                 (if (or (zerop k) (= n k)) 1
+                     (+ (literal-binomial (1- n) k)
+                        (literal-binomial (1- n) (1- k)))))))
+    (let ((populations 0) (cells 0))
+      (loop for n from 2 to 6 do
+        (let* ((edges (loop for u below n append
+                            (loop for v from (1+ u) below n collect (cons u v))))
+               (trees (remove-if-not (lambda (es) (tree-p n es))
+                                     (choose-edges edges (1- n))))
+               (mass (length trees)))
+          (incf populations mass)
+          (loop for k from 0 to n do
+            (let ((jet (complete-tree-degree-pgf-jet n k))
+                  (degrees (mapcar (lambda (es)
+                                     (loop for (u . v) in es
+                                           sum (+ (if (< u k) 1 0) (if (< v k) 1 0))))
+                                   trees)))
+              (loop for r from 0 to (- (* 2 n) 2) do
+                (incf cells)
+                (check (= (jet-coefficient jet r)
+                          (/ (loop for d in degrees sum (literal-binomial d r)) mass))))))))
+      (check (= populations 1441)) (check (= cells 195))))
+  (check (= 63/32 (jet-coefficient (complete-tree-degree-pgf-jet 64 1) 1)))
+  (check (= 126 (jet-coefficient (complete-tree-degree-pgf-jet 64 64) 1)))
+  (check (= 1 (jet-coefficient (complete-tree-degree-pgf-jet 64 64) 126)))
+  (check (rejects (lambda () (complete-tree-degree-pgf-jet 1 1))))
+  (check (rejects (lambda () (complete-tree-degree-pgf-jet 3 4))))
+  (format t "[PASS] COMPLETE-TREE-DEGREE-PGF 1441 literal trees and 195 coefficient cells~%"))
+(test-complete-tree-degree-pgf-jet)
