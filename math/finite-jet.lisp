@@ -10,7 +10,8 @@
            #:jet-from-polynomial #:jet-rational-function #:jet-pade
            #:jet-pade-certificate-p #:jet-partition-series
            #:jet-coefficient-shape-obstructions #:polynomial-endpoint-orders
-           #:finite-majorization-jet #:finite-sample-continuations))
+           #:finite-majorization-jet #:finite-sample-continuations
+           #:nonnegative-prefix-series))
 (in-package #:athanor-finite-jet)
 
 (defconstant +max-order+ 256)
@@ -369,3 +370,19 @@
       (let* ((delta (/ (- next-value (value base)) (value vanishing)))
              (other (jet-add base (jet-mul vanishing (make-jet n (list delta))))))
         (values (jet-coefficients base) (jet-coefficients other))))))
+
+(defun nonnegative-prefix-series (length)
+  "Generating polynomial in final prefix sum for finite +/-1 symbol
+   strings whose every prefix is nonnegative. No physical paths."
+  (check-order length)
+  (let ((current (make-array (1+ length) :initial-element 0)))
+    (setf (aref current 0) 1)
+    (dotimes (i length)
+      (let ((next (make-array (1+ length) :initial-element 0)))
+        (loop for k from 0 to i
+              for mass = (aref current k)
+              do (incf (aref next (1+ k)) mass)
+                 (when (plusp k)
+                   (incf (aref next (1- k)) mass)))
+        (setf current next)))
+    (make-jet length current)))
