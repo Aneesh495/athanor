@@ -81,9 +81,10 @@
           (let ((u (first args))
                 (n (second args)))
             (if (numberp n)
-                (list '* n
+                (if (zerop n) 0
+                    (list '* n
                       (list '* (list 'expt u (- n 1))
-                            (diff-symbolic u wrt-var)))
+                            (diff-symbolic u wrt-var))))
                 ;; General power rule: d/dx(u^v) = u^v * (v'*ln(u) + v*u'/u)
                 (list '* (list 'expt u n)
                       (list '+ (list '* (diff-symbolic n wrt-var) (list 'log u))

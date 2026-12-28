@@ -87,3 +87,13 @@
           (assert-true (= primal value))
           (assert-true (= tangent slope)))
         (assert-true (= (arithmetic-control-value (diff-symbolic expr 'x) env) slope))))))
+
+(deftest test-zero-power-derivative-at-zero
+  ;; The supported integer-power rule must not manufacture a reciprocal.
+  (dolist (base '(x (+ x 2) (* x x)))
+    (let ((derivative (diff-symbolic (list 'expt base 0) 'x)))
+      (assert-equal derivative 0)
+      (dolist (point '(-2 0 2))
+        (assert-true (zerop (arithmetic-control-value derivative (list (cons 'x point))))))))
+  (assert-true (= (arithmetic-control-value (diff-symbolic '(expt x 1) 'x)
+                                            '((x . 0))) 1)))
