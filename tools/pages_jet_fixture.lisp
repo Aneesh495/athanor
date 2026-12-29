@@ -1,0 +1,15 @@
+;;;; Fixed mathematical examples; no arbitrary input or code generation.
+(load (merge-pathnames "../math/finite-jet.lisp" *load-truename*))
+(load (merge-pathnames "../math/jet-receipt.lisp" *load-truename*))
+(in-package #:athanor-finite-jet)
+(defun factorial-local (n)
+  (loop with r = 1 for k from 1 to n do (setf r (* r k)) finally (return r)))
+(let ((which (second sb-ext:*posix-argv*)))
+  (cond
+    ((string= which "revert8") (let ((f (make-jet 8 #(0 1 1)))) (write-string (reversion-receipt f (jet-revert f)))))
+    ((string= which "revert32") (let ((f (make-jet 32 #(0 1 -1)))) (write-string (reversion-receipt f (jet-revert f)))))
+    ((member which '("pade2" "pade16") :test #'string=)
+     (let* ((m (if (string= which "pade2") 2 16))
+            (jet (make-jet (* 2 m) (loop for n from 0 to (* 2 m) collect (/ (factorial-local n))))))
+       (multiple-value-bind (p q) (jet-pade jet m m) (write-string (pade-receipt jet p q m m)))))
+    (t (error "Unknown fixed finite study"))))
