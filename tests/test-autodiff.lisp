@@ -205,3 +205,29 @@
     (let ((nodes (athanor::tape-backward tape a)))
       (assert-true (= (athanor::tape-node-adjoint (aref nodes a)) 1))
       (assert-true (zerop (athanor::tape-node-adjoint (aref nodes square)))))))
+
+(deftest test-reverse-tape-variadic-product-and-subtraction
+  ;; Independent literal omission-product oracle, including zero and
+  ;; repeated parent IDs. Each operand occurrence contributes separately.
+  (loop for x from -2 to 2 do
+    (loop for y from -2 to 2 do
+      (loop for z from -2 to 2 do
+        (let* ((tape (athanor::make-ad-tape))
+               (a (athanor::tape-push-node tape 'input nil x))
+               (b (athanor::tape-push-node tape 'input nil y))
+               (c (athanor::tape-push-node tape 'input nil z))
+               (args (list a b a c))
+               (values (list x y x z))
+               (out (athanor::tape-push-node tape '* args (* x y x z)))
+               (minus (athanor::tape-push-node tape '- args (- x y x z))))
+          (let ((nodes (athanor::tape-backward tape out)))
+            (dolist (target (list a b c))
+              (let ((want (loop for p in args for i from 0
+                                when (= p target)
+                                sum (loop for v in values for j from 0
+                                          unless (= i j) multiply v))))
+                (assert-true (= (athanor::tape-node-adjoint (aref nodes target)) want)))))
+          (let ((nodes (athanor::tape-backward tape minus)))
+            (assert-true (zerop (athanor::tape-node-adjoint (aref nodes a))))
+            (assert-true (= (athanor::tape-node-adjoint (aref nodes b)) -1))
+            (assert-true (= (athanor::tape-node-adjoint (aref nodes c)) -1))))))))
