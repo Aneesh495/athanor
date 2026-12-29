@@ -16,6 +16,11 @@
     ((consp expr)
      (let ((op (car expr))
            (args (cdr expr)))
+       (when (and (member op '(sin cos tan exp log sqrt))
+                  (/= (length args) 1))
+         (error 'athanor-error :message "Unary function requires exactly one operand"))
+       (when (and (eq op 'expt) (/= (length args) 2))
+         (error 'athanor-error :message "Power requires exactly two operands"))
        (case op
          (+
           (cons '+ (mapcar (lambda (a) (diff-symbolic a wrt-var)) args)))
