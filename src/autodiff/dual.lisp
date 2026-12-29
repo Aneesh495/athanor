@@ -78,6 +78,35 @@
       (error 'athanor-error :message "Logarithm of non-positive dual value"))
     (make-dual (log v) (/ t1 v))))
 
+(defun dual-integer-power (base exponent)
+  "Differentiate a literal integral power in the real domain, including signed bases."
+  (let ((value (dual-val base))
+        (direction (dual-dot base)))
+    (cond
+      ((zerop exponent) (make-dual 1))
+      ((= exponent 1) base)
+      ((and (zerop value) (minusp exponent))
+       (error 'athanor-error :message "Negative power of zero in dual arithmetic"))
+      ((zerop value) (make-dual 0))
+      (t
+       (let ((primal (expt value exponent)))
+         (make-dual primal
+                    (if (zerop direction)
+                        0
+                        (* exponent (expt value (1- exponent)) direction))))))))
+
+(defun dual-positive-power (base exponent)
+  "Differentiate general real powers of a strictly positive base."
+  (let* ((value (dual-val base))
+         (power (dual-val exponent)))
+    (unless (> value 0.0d0)
+      (error 'athanor-error :message "General dual power requires a positive real base"))
+    (let ((primal (expt value power)))
+      (make-dual primal
+                 (* primal
+                    (+ (* (dual-dot exponent) (log value))
+                       (* power (/ (dual-dot base) value))))))))
+
 (defun diff-forward (expr wrt-var env)
   "Compute the exact derivative d(EXPR)/d(WRT-VAR) evaluated at ENV using forward-mode dual numbers."
   (labels ((eval-dual (sub)
@@ -107,6 +136,13 @@
                     (cos (dual-cos (first args)))
                     (exp (dual-exp (first args)))
                     (log (dual-log (first args)))
+                    (expt
+                     (unless (= (length args) 2)
+                       (error 'athanor-error :message "Power requires exactly two operands"))
+                     (let ((literal-exponent (third sub)))
+                       (if (integerp literal-exponent)
+                           (dual-integer-power (first args) literal-exponent)
+                           (dual-positive-power (first args) (second args)))))
                     (otherwise
                      (error 'athanor-error :message (format nil "Unsupported dual operator: ~S" op))))))
                (t (error 'athanor-error :message (format nil "Invalid dual term: ~S" sub))))))

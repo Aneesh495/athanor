@@ -27,6 +27,14 @@ By applying Taylor series expansions and truncating terms with $\epsilon^2 = 0$:
 
 Evaluating an S-expression using dual numbers yields the exact analytical derivative at the evaluation point without numerical truncation errors or finite-difference approximation errors.
 
+For `expt`, forward mode supports literal integer exponents over signed real
+bases wherever the value and derivative exist (including zero for nonnegative
+powers). A general or fractional exponent requires a strictly positive base
+and applies the real logarithmic chain rule. Zero raised to a negative literal
+integer and nonpositive bases with general exponents are rejected rather than
+introducing complex values into the real dual-number representation.
+
+
 ## 2. Source-to-Source Symbolic Differentiation
 
 For compiler optimization and kernel generation, symbolic derivatives are preferable to point evaluations. Athanor implements recursive source-to-source differentiation (`diff-symbolic`):
