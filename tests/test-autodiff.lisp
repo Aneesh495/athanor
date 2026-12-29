@@ -232,3 +232,49 @@
             (assert-true (zerop (athanor::tape-node-adjoint (aref nodes a))))
             (assert-true (= (athanor::tape-node-adjoint (aref nodes b)) -1))
             (assert-true (= (athanor::tape-node-adjoint (aref nodes c)) -1))))))))
+
+(deftest test-public-reverse-gradient-literal-polynomial
+  ;; Independent polynomial and chain controls, not a forward AD oracle.
+  (loop for x from -2 to 2 do
+    (loop for y from -2 to 2 do
+      (loop for z from -2 to 2 do
+        (multiple-value-bind (value gradient)
+            (athanor::grad-reverse '(+ (* x y x z) (- x y z))
+                                  '(z x y x unused)
+                                  (list (cons 'x x) (cons 'y y) (cons 'z z)))
+          (assert-true (= value (+ (* x x y z) (- x y z))))
+          (assert-true (equalp gradient
+                              (list (- (* x x y) 1)
+                                    (+ (* 2 x y z) 1)
+                                    (- (* x x z) 1)
+                                    (+ (* 2 x y z) 1)
+                                    0)))))))
+  (let ((x 0.75d0))
+    (multiple-value-bind (value gradient)
+        (athanor::grad-reverse '(+ (sin (* x x)) (cos x) (exp x)) '(x y) (list (cons 'x x)))
+      (assert-true (< (abs (- value (+ (sin (* x x)) (cos x) (exp x)))) 1.0d-12))
+      (assert-true (< (abs (- (first gradient) (+ (* 2 x (cos (* x x))) (- (sin x)) (exp x)))) 1.0d-12))
+      (assert-true (zerop (second gradient)))))
+  ;; Wide repeated inputs and an explicit zero operand: no division by zero.
+  (let ((expr (cons '* (append (make-list 512 :initial-element 'x) (list 'z)))))
+    (multiple-value-bind (value gradient)
+        (athanor::grad-reverse expr '(x z) '((x . 1) (z . 0)))
+      (assert-true (zerop value))
+      (assert-true (equalp gradient '(0 1))))
+    (multiple-value-bind (value gradient)
+        (athanor::grad-reverse expr '(x z) '((x . 1) (z . 1)))
+      (assert-true (= value 1))
+      (assert-true (equalp gradient '(512 1))))))
+
+(deftest test-public-reverse-gradient-identity-and-domain
+  (dolist (row '(((+) 0 0) ((*) 1 0) ((* x) 4 1) ((- x) -4 -1)
+                 ((+ x) 4 1) (5 5 0)))
+    (destructuring-bind (expr value slope) row
+      (multiple-value-bind (primal gradient)
+          (athanor::grad-reverse expr '(x) '((x . 4)))
+        (assert-true (= primal value))
+        (assert-true (equalp gradient (list slope))))))
+  (dolist (expr '((- ) (sin) (cos x x) (exp x x) (/ x 2) (expt x 2) (+ x missing)))
+    (assert-error (athanor::grad-reverse expr '(x) '((x . 2)))))
+  (assert-error (athanor::grad-reverse '(+ x 1) '(x) '((x . "text"))))
+  (assert-error (athanor::grad-reverse '(+ x 1) '(2) '((x . 2)))))
