@@ -224,8 +224,9 @@
             (dolist (target (list a b c))
               (let ((want (loop for p in args for i from 0
                                 when (= p target)
-                                sum (loop for v in values for j from 0
-                                          unless (= i j) multiply v))))
+                                sum (reduce #'* (loop for v in values for j from 0
+                                                      unless (= i j) collect v)
+                                            :initial-value 1))))
                 (assert-true (= (athanor::tape-node-adjoint (aref nodes target)) want)))))
           (let ((nodes (athanor::tape-backward tape minus)))
             (assert-true (zerop (athanor::tape-node-adjoint (aref nodes a))))
