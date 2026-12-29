@@ -57,18 +57,31 @@
                   (dolist (p parents)
                     (incf (tape-node-adjoint (aref nodes p)) adj)))
                  (-
-                  (if (= (length parents) 1)
+                  (unless parents
+                    (error 'athanor-error :message "Subtraction requires an operand"))
+                  (if (null (rest parents))
                       (decf (tape-node-adjoint (aref nodes (first parents))) adj)
                       (progn
                         (incf (tape-node-adjoint (aref nodes (first parents))) adj)
-                        (decf (tape-node-adjoint (aref nodes (second parents))) adj))))
+                        (dolist (p (rest parents))
+                          (decf (tape-node-adjoint (aref nodes p)) adj)))))
                  (*
-                  (let* ((p1 (first parents))
-                         (p2 (second parents))
-                         (v1 (tape-node-primal (aref nodes p1)))
-                         (v2 (tape-node-primal (aref nodes p2))))
-                    (incf (tape-node-adjoint (aref nodes p1)) (* adj v2))
-                    (incf (tape-node-adjoint (aref nodes p2)) (* adj v1))))
+                  ;; The derivative at an occurrence is the product of all
+                  ;; other occurrences. Prefix/suffix products use linear
+                  ;; work and do not divide by an operand, including zero.
+                  (let* ((n (length parents))
+                         (prefix (make-array n :element-type 'double-float))
+                         (product 1.0d0)
+                         (suffix 1.0d0))
+                    (loop for p in parents for i from 0 do
+                      (setf (aref prefix i) product)
+                      (when (< i (1- n))
+                        (setf product (* product (tape-node-primal (aref nodes p))))))
+                    (loop for p in (reverse parents) for i downfrom (1- n) do
+                      (incf (tape-node-adjoint (aref nodes p))
+                            (* adj (aref prefix i) suffix))
+                      (when (> i 0)
+                        (setf suffix (* suffix (tape-node-primal (aref nodes p))))))))
                  (sin
                   (let* ((p (first parents))
                          (v (tape-node-primal (aref nodes p))))
@@ -82,3 +95,52 @@
                          (v (tape-node-primal (aref nodes p))))
                     (incf (tape-node-adjoint (aref nodes p)) (* adj (exp v))))))))
     nodes))
+
+(defun grad-reverse (expr var-list env)
+  "Evaluate a scalar expression and return (values primal gradient-list).
+The numeric gradient follows VAR-LIST order, with zero for absent variables.
+Supports real constants, variables, variadic + - * and unary sin cos exp.
+One native tape is recorded and swept; unsupported syntax is rejected.
+Arithmetic uses double-float intermediates, not exact symbolic arithmetic."
+  (unless (and (listp var-list) (list-length var-list) (every #'symbolp var-list))
+    (error 'athanor-error :message "Gradient variables must be a list of symbols"))
+  (let ((tape (make-ad-tape))
+        (inputs (make-hash-table :test #'eq)))
+    (labels ((primal (id)
+               (tape-node-primal (aref (ad-tape-nodes tape) id)))
+             (record (term)
+               (cond
+                 ((realp term) (tape-push-node tape 'constant nil term))
+                 ((symbolp term)
+                  (or (gethash term inputs)
+                      (let ((binding (assoc term env :test #'eq)))
+                        (unless (and binding (realp (cdr binding)))
+                          (error 'athanor-error :message "Unbound or non-real gradient variable"))
+                        (setf (gethash term inputs)
+                              (tape-push-node tape 'input nil (cdr binding))))))
+                 ((consp term)
+                  (let ((op (car term)) (args (cdr term)))
+                    (unless (and (listp args) (list-length args)
+                                 (member op '(+ - * sin cos exp)))
+                      (error 'athanor-error :message "Unsupported reverse-gradient expression"))
+                    (when (or (and (eq op '-) (null args))
+                              (and (member op '(sin cos exp)) (/= (length args) 1)))
+                      (error 'athanor-error :message "Invalid reverse-gradient operator arity"))
+                    (let* ((parents (mapcar #'record args))
+                           (vals (mapcar #'primal parents))
+                           (value (case op
+                                    (+ (reduce #'+ vals :initial-value 0.0d0))
+                                    (* (reduce #'* vals :initial-value 1.0d0))
+                                    (- (if (rest vals) (reduce #'- vals) (- (first vals))))
+                                    (sin (sin (first vals)))
+                                    (cos (cos (first vals)))
+                                    (exp (exp (first vals))))))
+                      (tape-push-node tape op parents value))))
+                 (t (error 'athanor-error :message "Invalid reverse-gradient term")))))
+      (let* ((output (record expr))
+             (nodes (tape-backward tape output)))
+        (values (primal output)
+                (mapcar (lambda (var)
+                          (let ((id (gethash var inputs)))
+                            (if id (tape-node-adjoint (aref nodes id)) 0.0d0)))
+                        var-list))))))

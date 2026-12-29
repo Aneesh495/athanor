@@ -241,6 +241,7 @@
    #:dual-div
    #:diff-symbolic
    #:grad-symbolic
+   #:grad-reverse
    #:hessian-symbolic
    #:differentiate-and-saturate
 

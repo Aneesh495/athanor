@@ -116,6 +116,7 @@ Beyond algebraic simplification, Athanor couples equality saturation with **pure
 - **Differentiable S-Expressions**:
   - Forward-mode automatic differentiation with Dual Numbers ($u + u'\epsilon$).
   - Source-to-source analytical reverse differentiation, exact symbolic Jacobians, and Hessians.
+  - Numeric scalar reverse gradients: `(grad-reverse '(* x x y) '(x y) '((x . 2) (y . 3)))` returns the primal `12.0d0` and ordered gradient `(12.0d0 4.0d0)` as two values. Supports real inputs, variadic `+`, `-`, `*`, and unary `sin`, `cos`, `exp`; other syntax is rejected. One native double-float tape and sweep, not symbolic exact arithmetic.
   - Fused gradient superoptimization via equality saturation.
 - **Multi-Target Native Code Generation**:
   - Dynamic SBCL JIT compiling directly to native machine code closures.
