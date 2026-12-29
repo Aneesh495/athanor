@@ -97,3 +97,43 @@
         (assert-true (zerop (arithmetic-control-value derivative (list (cons 'x point))))))))
   (assert-true (= (arithmetic-control-value (diff-symbolic '(expt x 1) 'x)
                                             '((x . 0))) 1)))
+
+(deftest test-forward-power-polynomial-jet-agreement
+  ;; Coefficient of t in (a + t)^n, obtained with literal polynomial
+  ;; multiplication rather than differentiating the power rule.
+  (loop for shift from -2 to 2 do
+    (loop for x from -3 to 3 do
+      (loop for n from 0 to 9 do
+        (let ((constant 1) (linear 0)
+              (a (+ x shift)))
+          (dotimes (i n)
+            (psetf constant (* constant a)
+                   linear (+ constant (* linear a))))
+          (multiple-value-bind (primal tangent)
+              (athanor::diff-forward (list 'expt (list '+ 'x shift) n)
+                                      'x (list (cons 'x x)))
+            (assert-true (= primal constant))
+            (assert-true (= tangent linear)))))))
+  ;; Negative integral exponents are supported away from the singularity.
+  (dolist (x '(-4 -2 -1 1 2 4))
+    (loop for n from -3 to -1 do
+      (multiple-value-bind (primal tangent)
+          (athanor::diff-forward (list 'expt 'x n) 'x (list (cons 'x x)))
+        (assert-true (= primal (expt x n)))
+        (assert-true (= tangent (* n (expt x (1- n))))))))
+  (assert-error (athanor::diff-forward '(expt x -1) 'x '((x . 0)))))
+
+(deftest test-forward-general-power-domain-and-chain-rule
+  (multiple-value-bind (primal tangent)
+      (athanor::diff-forward '(expt x x) 'x '((x . 2)))
+    (assert-true (< (abs (- primal 4.0d0)) 1.0d-12))
+    (assert-true (< (abs (- tangent (* 4.0d0 (+ 1.0d0 (log 2.0d0)))))
+                    1.0d-12)))
+  (multiple-value-bind (primal tangent)
+      (athanor::diff-forward '(expt (+ x 5) 1/2) 'x '((x . 4)))
+    (assert-true (< (abs (- primal 3.0d0)) 1.0d-12))
+    (assert-true (< (abs (- tangent (/ 1.0d0 6.0d0))) 1.0d-12)))
+  (assert-error (athanor::diff-forward '(expt x x) 'x '((x . -2))))
+  (assert-error (athanor::diff-forward '(expt x 1/2) 'x '((x . 0))))
+  (assert-error (athanor::diff-forward '(expt x) 'x '((x . 2))))
+  (assert-error (athanor::diff-forward '(expt x 2 3) 'x '((x . 2)))))
