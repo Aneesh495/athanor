@@ -121,8 +121,15 @@
                       (make-dual val 1.0d0)
                       (make-dual val 0.0d0))))
                ((consp sub)
-                (let ((op (car sub))
-                      (args (mapcar #'eval-dual (cdr sub))))
+                (let* ((op (car sub))
+                       (operands (cdr sub))
+                       (args (progn
+                               (when (and (member op '(sin cos exp log))
+                                          (/= (length operands) 1))
+                                 (error 'athanor-error :message "Unary function requires exactly one operand"))
+                               (when (and (eq op 'expt) (/= (length operands) 2))
+                                 (error 'athanor-error :message "Power requires exactly two operands"))
+                               (mapcar #'eval-dual operands))))
                   (case op
                     (+ (if args (reduce #'dual-add args) (make-dual 0)))
                     (- (cond ((null args) (error 'athanor-error :message "Subtraction requires an operand"))
@@ -137,8 +144,6 @@
                     (exp (dual-exp (first args)))
                     (log (dual-log (first args)))
                     (expt
-                     (unless (= (length args) 2)
-                       (error 'athanor-error :message "Power requires exactly two operands"))
                      (let ((literal-exponent (third sub)))
                        (if (integerp literal-exponent)
                            (dual-integer-power (first args) literal-exponent)
