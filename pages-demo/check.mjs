@@ -1,0 +1,6 @@
+import assert from "node:assert/strict";import fs from "node:fs";import {chromium} from "playwright";const d=JSON.parse(fs.readFileSync(process.argv[2],"utf8")),url=process.argv[3],browser=await chromium.launch({headless:true});
+try{for(const viewport of [{width:1280,height:720},{width:375,height:812}]){const p=await browser.newPage({viewport});let errors=[];p.on("pageerror",e=>errors.push(String(e)));await p.goto(url);await p.locator("#fixture option").first().waitFor({state:"attached"});
+ assert.deepEqual(await p.locator("#fixture option").evaluateAll(es=>es.map(e=>e.value)),d.fixtures.map(f=>f.id));
+ for(const f of d.fixtures){await p.locator("#fixture").selectOption(f.id);assert.deepEqual(await p.locator("#rows tr").evaluateAll(es=>es.map(e=>Array.from(e.cells).map(c=>c.textContent))),f.inputs.map((v,i)=>[String(i),v,f.first[i]??"0",...(f.type==="REVERSION"?[]:[f.second[i]??"0"]),f.residual[i]]));assert.equal(await p.locator("#receipt").textContent(),f.receipt);assert.match(await p.locator("#residual").textContent(),/native detached verification passed/);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+ assert.deepEqual(errors,[]);await p.close();}}finally{await browser.close()}
+console.log("Athanor: exact native coefficients and receipts at four fixtures across two viewports");
