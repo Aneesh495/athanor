@@ -183,3 +183,25 @@
             ;; Later nodes cannot be ancestors of an earlier output.
             (loop for i from (1+ output) below (length nodes) do
               (assert-true (zerop (athanor::tape-node-adjoint (aref nodes i)))))))))))
+
+(deftest test-reverse-tape-prefix-bound-and-topological-parents
+  (let* ((tape (athanor::make-ad-tape))
+         (a (athanor::tape-push-node tape 'input nil 3))
+         (parents (list a a))
+         (square (athanor::tape-push-node tape '* parents 9)))
+    ;; Caller edits must not rewrite a recorded edge.
+    (setf (first parents) square)
+    (dotimes (i 10000)
+      (athanor::tape-push-node tape 'input nil i))
+    (dotimes (query 5)
+      (let ((nodes (athanor::tape-backward tape square)))
+        (assert-true (= (athanor::tape-node-adjoint (aref nodes a)) 6))
+        (assert-equal (athanor::ad-tape-last-output-id tape) square)
+        (assert-true (zerop (athanor::tape-node-adjoint (aref nodes (1- (length nodes))))))))
+    (assert-error (athanor::tape-push-node tape '+ (list 10002) 0))
+    (assert-error (athanor::tape-push-node tape '+ (list -1) 0))
+    (assert-error (athanor::tape-backward tape -1))
+    (assert-equal (athanor::ad-tape-last-output-id tape) square)
+    (let ((nodes (athanor::tape-backward tape a)))
+      (assert-true (= (athanor::tape-node-adjoint (aref nodes a)) 1))
+      (assert-true (zerop (athanor::tape-node-adjoint (aref nodes square)))))))
