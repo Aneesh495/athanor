@@ -105,3 +105,36 @@
   (assert-equal (clpfd-solve '(x) (list (in-range 'x -1 1) (congruent-var 'x 2 5))) nil)
   (assert-error (congruent-var 'x 1 0))
   (assert-error (congruent-var 'x 1 -3)))
+
+(deftest test-datalog-ground-literal-and-negation
+  ;; An empty binding environment is a successful ground match.
+  (let ((eng (make-datalog-engine)))
+    (datalog-assert eng 'flag '(ready))
+    (datalog-assert eng 'flag '(other))
+    (datalog-assert eng 'zero nil)
+    (assert-equal (mapcar #'car (datalog-query eng '(flag ready))) '((ready)))
+    (assert-equal (mapcar #'car (datalog-query eng '(zero))) '(nil))
+    (assert-equal (datalog-query eng '(flag missing)) nil)
+    (datalog-rule eng '(allowed yes) '((flag ready) (zero)))
+    (datalog-rule eng '(denied wrong) '((not (flag ready))))
+    (datalog-rule eng '(allowed absent) '((not (flag missing))))
+    (datalog-fixpoint eng)
+    (assert-equal (mapcar #'car (datalog-query eng '(allowed ?what))) '((yes) (absent)))
+    (assert-equal (datalog-query eng '(denied ?what)) nil)))
+
+(deftest test-datalog-ground-literal-finite-oracle
+  ;; All 64 finite relation subsets, six constants and repeated variables.
+  (dotimes (mask 64)
+    (let ((eng (make-datalog-engine)))
+      (dotimes (i 6)
+        (when (logbitp i mask)
+          (datalog-assert eng 'member (list i))))
+      (dotimes (i 6)
+        (assert-equal (length (datalog-query eng (list 'member i)))
+                      (if (logbitp i mask) 1 0))
+        (assert-equal (length (athanor::evaluate-body-conjunction
+                               (list (list 'not (list 'member i))) eng nil))
+                      (if (logbitp i mask) 0 1)))
+      (datalog-assert eng 'pair '(a a))
+      (datalog-assert eng 'pair '(a b))
+      (assert-equal (mapcar #'car (datalog-query eng '(pair ?x ?x))) '((a a))))))
