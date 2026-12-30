@@ -96,8 +96,8 @@
                     (incf (tape-node-adjoint (aref nodes p)) (* adj (exp v))))))))
     nodes))
 
-(defun grad-reverse (expr var-list env)
-  "Evaluate a scalar expression and return (values primal gradient-list).
+(defun grad-reverse-counted (expr var-list env &key share-subexpressions)
+  "Evaluate a scalar expression and return primal, gradient, and recorded node count.
 The numeric gradient follows VAR-LIST order, with zero for absent variables.
 Supports real constants, variables, variadic + - * and unary sin cos exp.
 One native tape is recorded and swept; unsupported syntax is rejected.
@@ -105,10 +105,17 @@ Arithmetic uses double-float intermediates, not exact symbolic arithmetic."
   (unless (and (listp var-list) (list-length var-list) (every #'symbolp var-list))
     (error 'athanor-error :message "Gradient variables must be a list of symbols"))
   (let ((tape (make-ad-tape))
-        (inputs (make-hash-table :test #'eq)))
+        (inputs (make-hash-table :test #'eq))
+        (shared (when share-subexpressions (make-hash-table :test #'equal))))
     (labels ((primal (id)
                (tape-node-primal (aref (ad-tape-nodes tape) id)))
              (record (term)
+               (if (and shared (consp term))
+                   (multiple-value-bind (id present) (gethash term shared)
+                     (if present id
+                         (setf (gethash term shared) (record-new term))))
+                   (record-new term)))
+             (record-new (term)
                (cond
                  ((realp term) (tape-push-node tape 'constant nil term))
                  ((symbolp term)
@@ -143,4 +150,16 @@ Arithmetic uses double-float intermediates, not exact symbolic arithmetic."
                 (mapcar (lambda (var)
                           (let ((id (gethash var inputs)))
                             (if id (tape-node-adjoint (aref nodes id)) 0.0d0)))
-                        var-list))))))
+                        var-list)
+                (length nodes))))))
+ 
+(defun grad-reverse (expr var-list env &key (share-subexpressions nil))
+  "Return the primal and gradient in VAR-LIST order. By default preserve the
+original evaluation tape. With SHARE-SUBEXPRESSIONS, equal pure compound
+expressions share a tape node; repeated adjoint edges accumulate normally.
+The optional mode changes floating-point adjoint accumulation order and is
+not a bit-identical numerical mode."
+  (multiple-value-bind (value gradient count)
+      (grad-reverse-counted expr var-list env :share-subexpressions share-subexpressions)
+    (declare (ignore count))
+    (values value gradient)))
