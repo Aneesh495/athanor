@@ -320,3 +320,59 @@
         (assert-equal node 1))
       (assert-equal (length args) 4096)
       (assert-true (every (lambda (x) (eq x 'x)) args)))))
+
+
+(deftest test-shared-reverse-subexpressions
+  ;; Literal polynomial derivative, duplicate syntax trees rather than
+  ;; identical list objects. Repeated edges must retain their multiplicity.
+  (let* ((term '(+ (* x x) (* y y)))
+         (expr (cons '+ (loop repeat 512 collect (copy-tree term))))
+         (env '((x . 2) (y . 3))))
+    (multiple-value-bind (old-value old-gradient old-nodes)
+        (athanor::grad-reverse-counted expr '(x y) env)
+      (multiple-value-bind (shared-value shared-gradient shared-nodes)
+          (athanor::grad-reverse-counted expr '(x y) env :share-subexpressions t)
+        (assert-true (= old-value 6656 shared-value))
+        (assert-true (equalp old-gradient '(2048 3072)))
+        (assert-true (equalp shared-gradient '(2048 3072)))
+        (assert-equal old-nodes 1539)
+        (assert-equal shared-nodes 6)
+        (format t "Shared reverse tape: ~D literal nodes, ~D shared nodes~%" old-nodes shared-nodes)))
+    ;; Observe actual SBCL allocations separately from node counts. Warm both
+    ;; paths, alternate measurement order, and report without timing assertions.
+    #+sbcl
+    (flet ((measure (share)
+             (let ((bytes (sb-ext:get-bytes-consed))
+                   (start (get-internal-real-time)))
+               (dotimes (i 20)
+                 (athanor::grad-reverse expr '(x y) env :share-subexpressions share))
+               (list (- (sb-ext:get-bytes-consed) bytes)
+                     (- (get-internal-real-time) start)))))
+      (measure nil) (measure t)
+      (let ((literal nil) (shared nil))
+        (dotimes (i 5)
+          (if (evenp i)
+              (progn (push (measure nil) literal) (push (measure t) shared))
+              (progn (push (measure t) shared) (push (measure nil) literal))))
+        (format t "Shared tape allocations (bytes/ticks, 20 evaluations each): literal=~S shared=~S~%"
+                (reverse literal) (reverse shared)))))
+  ;; Distinct compound expressions provide a negative structural control.
+  (let ((expr (cons '+ (loop for i from 1 to 128 collect (list '* 'x i)))))
+    (multiple-value-bind (a ga n)
+        (athanor::grad-reverse-counted expr '(x) '((x . 2)))
+      (multiple-value-bind (b gb m)
+          (athanor::grad-reverse-counted expr '(x) '((x . 2)) :share-subexpressions t)
+        (assert-true (= a b 16512))
+        (assert-true (equalp ga '(8256)))
+        (assert-true (equalp gb ga))
+        (assert-equal n 258)
+        (assert-equal m n))))
+  (loop for x from -3 to 3 do
+    (loop for y from -3 to 3 do
+      (let* ((expr '(+ (* x y) (* (+ x y) (+ x y)) (* x y)))
+             (env (list (cons 'x x) (cons 'y y))))
+        (multiple-value-bind (value gradient)
+            (athanor::grad-reverse expr '(x y) env :share-subexpressions t)
+          (assert-true (= value (+ (* 2 x y) (expt (+ x y) 2))))
+          (assert-true (equalp gradient (list (+ (* 2 y) (* 2 (+ x y)))
+                                              (+ (* 2 x) (* 2 (+ x y)))))))))))
