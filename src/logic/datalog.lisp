@@ -41,9 +41,9 @@
 
 (defun match-fact-pattern (pat tuple env)
   "Match a literal pattern PAT against a concrete ground fact TUPLE under ENV.
-   Returns updated ENV alist, or NIL on mismatch."
+   Returns two values: updated ENV alist and success flag. A successful\n   ground match may have a NIL environment."
   (if (/= (length pat) (length tuple))
-      nil
+      (values nil nil)
       (let ((curr env)
             (matched t))
         (loop for p in pat
@@ -57,7 +57,7 @@
                            (push (cons p item) curr)))
                      (unless (equal p item)
                        (setf matched nil))))
-        (and matched curr))))
+        (values (and matched curr) matched))))
 
 (defun evaluate-body-conjunction (body engine env)
   "Evaluate conjunction of body literals in ENGINE against current database under ENV.
@@ -73,18 +73,16 @@
              (known-facts (gethash rel (datalog-facts engine))))
         (if is-neg
             ;; Stratified Negation as Failure: succeeds if no ground facts match
-            (let ((sub-matches nil))
-              (dolist (fact known-facts)
-                (let ((m (match-fact-pattern pat fact env)))
-                  (when m (push m sub-matches))))
-              (if (null sub-matches)
-                  (evaluate-body-conjunction rest-literals engine env)
-                  nil))
+            (unless (some (lambda (fact)
+                            (nth-value 1 (match-fact-pattern pat fact env)))
+                          known-facts)
+              (evaluate-body-conjunction rest-literals engine env))
             ;; Positive Literal: join with matching facts
             (let ((extended-envs nil))
               (dolist (fact known-facts)
-                (let ((m (match-fact-pattern pat fact env)))
-                  (when m
+                (multiple-value-bind (m matched)
+                    (match-fact-pattern pat fact env)
+                  (when matched
                     (push m extended-envs))))
               (let ((results nil))
                 (dolist (e extended-envs results)
@@ -133,6 +131,7 @@
          (facts (gethash rel (datalog-facts engine)))
          (results nil))
     (dolist (fact facts (nreverse results))
-      (let ((env (match-fact-pattern pat fact nil)))
-        (when env
+      (multiple-value-bind (env matched)
+          (match-fact-pattern pat fact nil)
+        (when matched
           (push (cons fact env) results))))))
