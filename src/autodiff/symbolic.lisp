@@ -2,6 +2,29 @@
 
 (in-package #:athanor)
 
+;; Build the same right-associated product derivative without repeatedly
+;; scanning the shrinking argument list or recursively expanding a flat product.
+;; Derivatives of individual operands are evaluated left to right, preserving
+;; validation order. The suffix products share immutable construction tails.
+(defun diff-symbolic-product (args wrt-var)
+  (if (null args)
+      (values 0 0)
+      (let* ((operands (reverse args))
+             (derivatives (reverse
+                           (mapcar (lambda (a) (diff-symbolic a wrt-var)) args)))
+             (right (pop operands))
+             (right-derivative (pop derivatives))
+             (suffix (list right))
+             (steps 0))
+        (dolist (left operands)
+          (setf right-derivative
+                (list '+ (list '* (pop derivatives) right)
+                      (list '* left right-derivative)))
+          (push left suffix)
+          (setf right (cons '* suffix))
+          (incf steps))
+        (values right-derivative steps))))
+
 (defun diff-symbolic (expr wrt-var)
   "Generate the exact analytical symbolic derivative S-expression d(EXPR)/d(WRT-VAR)."
   (cond
@@ -29,16 +52,7 @@
           (unless args (error 'athanor-error :message "Subtraction requires an operand"))
           (cons '- (mapcar (lambda (a) (diff-symbolic a wrt-var)) args)))
 
-         (*
-          (case (length args)
-            (0 0)
-            (1 (diff-symbolic (first args) wrt-var))
-            (2 (let ((u (first args))
-                     (v (second args)))
-                 (list '+ (list '* (diff-symbolic u wrt-var) v)
-                          (list '* u (diff-symbolic v wrt-var)))))
-            (otherwise
-             (diff-symbolic (list '* (first args) (cons '* (cdr args))) wrt-var))))
+         (* (nth-value 0 (diff-symbolic-product args wrt-var)))
 
          (/
           (case (length args)
