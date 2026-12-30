@@ -278,3 +278,45 @@
     (assert-error (athanor::grad-reverse expr '(x) '((x . 2)))))
   (assert-error (athanor::grad-reverse '(+ x 1) '(x) '((x . "text"))))
   (assert-error (athanor::grad-reverse '(+ x 1) '(2) '((x . 2)))))
+
+(deftest test-symbolic-product-linear-construction-preserves-expression-and-derivative
+  (labels ((former (args variable)
+             (cond ((null args) 0)
+                   ((null (cdr args)) (diff-symbolic (car args) variable))
+                   (t (let* ((u (first args))
+                             (rest (cdr args))
+                             (v (if (null (cdr rest)) (car rest) (cons '* rest))))
+                        (list '+ (list '* (diff-symbolic u variable) v)
+                              (list '* u (former rest variable))))))))
+    (loop for n from 0 to 12 do
+      (let* ((args (loop for i below n collect (nth (mod i 5) '(x y 2 x -1))))
+             (before (copy-tree args))
+             (expr (cons '* args)))
+        (dolist (variable '(x y))
+          (let ((expected (former args variable))
+                (actual (diff-symbolic expr variable)))
+            (assert-equal actual expected)
+            (loop for x from -2 to 2 do
+              (loop for y from -2 to 2 do
+                (let* ((env (list (cons 'x x) (cons 'y y)))
+                       (values (mapcar (lambda (a) (arithmetic-control-value a env)) args))
+                       (literal (loop for operand in args for i from 0
+                                     when (eq operand variable)
+                                     sum (reduce #'* (loop for v in values for j from 0
+                                                          unless (= i j) collect v)
+                                                 :initial-value 1))))
+                  (assert-true (= (arithmetic-control-value actual env) literal)))))))
+        (assert-equal args before))))
+  ;; A wide flat product must build a linear right spine iteratively. The
+  ;; old recurrence repeatedly called LENGTH on tails of 4096 down to 2,
+  ;; i.e. 8,390,655 list-cell visits before counting its binary wrappers.
+  (let ((args (make-list 4096 :initial-element 'x)))
+    (multiple-value-bind (derivative steps) (athanor::diff-symbolic-product args 'x)
+      (assert-equal steps 4095)
+      (let ((node derivative))
+        (dotimes (i steps)
+          (assert-equal (first node) '+)
+          (setf node (third (third node))))
+        (assert-equal node 1))
+      (assert-equal (length args) 4096)
+      (assert-true (every (lambda (x) (eq x 'x)) args)))))
