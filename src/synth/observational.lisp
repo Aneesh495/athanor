@@ -42,7 +42,9 @@
 
 (defstruct (oe-table (:constructor make-oe-table) (:conc-name oe-))
   "Observational Equivalence memoization table mapping output signatures to canonical programs."
-  (table (make-hash-table :test 'equalp) :type hash-table)
+  ;; EQUAL on the signature list preserves exact numeric types; EQUALP's
+  ;; 1 = 1.0 conflation is not sound for integer-only operators.
+  (table (make-hash-table :test 'equal) :type hash-table)
   (test-inputs nil :type list))
 
 (defun compute-signature (term test-inputs)
@@ -58,7 +60,7 @@
   "Check whether an observationally equivalent term is already cataloged in OE.
    If present, returns (values canonical-term nil).
    If novel, inserts TERM and returns (values term t)."
-  (let* ((sig (compute-signature term (oe-test-inputs oe)))
+  (let* ((sig (coerce (compute-signature term (oe-test-inputs oe)) 'list))
          (existing (gethash sig (oe-table oe))))
     (if existing
         (values existing nil)

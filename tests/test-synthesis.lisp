@@ -71,3 +71,28 @@
     (multiple-value-bind (term novel) (oe-lookup-or-insert oe 1.0)
       (declare (ignore term))
       (assert-true novel))))
+
+
+(deftest test-synthesis-start-symbol-and-integer-operand
+  (let ((g (make-grammar)))
+    (add-terminal g 'unrelated 7)
+    (add-terminal g 'goal 7)
+    (assert-equal (bottom-up-synthesize g (list (cons nil 7))
+                                       :start-symbol 'goal :max-depth 1) 7))
+  (let ((g (make-grammar)))
+    (add-terminal g 'operand 1)
+    (add-terminal g 'operand 1.0)
+    (add-terminal g 'shift 1)
+    (add-production g 'athanor::expr 'ash '(operand shift))
+    (assert-equal (bottom-up-synthesize g (list (cons nil 2)) :max-depth 2)
+                  '(ash 1 1))))
+
+(deftest test-synthesis-literal-typed-family
+  (loop for n from 0 to 4
+        do (let ((g (make-grammar)))
+             (add-terminal g 'seed n)
+             (add-production g 'middle 'lognot '(seed))
+             (add-production g 'athanor::expr 'abs '(middle))
+             (assert-equal (bottom-up-synthesize g (list (cons nil (1+ n)))
+                                                :max-depth 3)
+                           (list 'abs (list 'lognot n))))))
