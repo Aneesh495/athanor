@@ -1,61 +1,66 @@
-;;;; rebuild.lisp - Congruence Invariant Maintenance and Upward Rebuilding
+;;;; rebuild.lisp - Congruence Invariant Maintenance
 
 (in-package #:athanor)
 
 (defun rebuild-step (eg class-id)
-  "Execute a single upward rebuild pass for the equivalence class CLASS-ID."
-  (declare (type egraph eg)
-           (type e-id class-id)
-           (optimize (speed 3) (safety 1)))
-  (let* ((uf (egraph-union-find eg))
-         (hc (egraph-hash-cons eg))
-         (root (uf-find uf class-id))
-         (ec (gethash root (egraph-classes eg))))
-    (when ec
-      ;; Step 1: Canonicalize all e-nodes within this class
-      (let ((canon-nodes nil))
-        (dolist (node (eclass-nodes ec))
-          (let ((canon (canonicalize-enode node uf)))
-            (unless (member canon canon-nodes :test #'enode-equal-p)
-              (push canon canon-nodes))))
-        (setf (eclass-nodes ec) canon-nodes))
-
-      ;; Step 2: Process upward parent pointers to propagate congruences
-      (let ((parents (eclass-parents ec))
-            (new-parents nil))
-        (setf (eclass-parents ec) nil)
-        (dolist (entry parents)
-          (let* ((parent-node (car entry))
-                 (parent-class-id (cdr entry))
-                 (canon-pnode (canonicalize-enode parent-node uf))
-                 (canon-pclass (uf-find uf parent-class-id)))
-            ;; Check if this canonical parent node is already in hash-cons
-            (let ((existing-id (hc-lookup hc canon-pnode)))
-              (if (and existing-id (/= (uf-find uf existing-id) canon-pclass))
-                  ;; Discovered congruence: merge the two parent classes
-                  (let ((merged-root (egraph-merge eg existing-id canon-pclass)))
-                    (hc-insert hc canon-pnode merged-root))
-                  ;; Otherwise record canonical parent in hash-cons
-                  (progn
-                    (hc-insert hc canon-pnode canon-pclass)
-                    (push (cons canon-pnode canon-pclass) new-parents))))))
-        ;; Re-attach deduplicated parent entries
-        (dolist (entry new-parents)
-          (add-parent-to-eclass ec (car entry) (cdr entry)))
-
-        ;; Step 3: Trigger analysis modification if applicable
-        (when (egraph-analysis eg)
-          (let ((modified-data (analysis-modify (egraph-analysis eg) ec eg)))
-            (setf (eclass-data ec) modified-data)))))))
+  "Apply the analysis modification hook to a dirty canonical class."
+  (let ((ec (get-eclass eg class-id)))
+    (when (and ec (egraph-analysis eg))
+      (setf (eclass-data ec)
+            (analysis-modify (egraph-analysis eg) ec eg)))))
 
 (defun egraph-rebuild (eg)
-  "Restore the invariant that the e-graph is a true congruence closure.
-   Drains the worklist until a steady-state fixed point is achieved."
+  "Reconstruct canonical structural and reverse indexes to a congruence fixed point.
+   Never publish a partially rebuilt index as clean."
   (declare (type egraph eg))
-  (loop while (egraph-worklist eg)
-        do (let ((todo (egraph-worklist eg)))
-             (setf (egraph-worklist eg) nil)
-             (dolist (class-id todo)
-               (rebuild-step eg class-id))))
-  (setf (egraph-clean-p eg) t)
-  t)
+  (unless (or (egraph-worklist eg) (not (egraph-clean-p eg)))
+    (return-from egraph-rebuild t))
+  (let ((uf (egraph-union-find eg))
+        (hc (egraph-hash-cons eg))
+        (classes (egraph-classes eg)))
+    (loop
+      (let ((todo (remove-duplicates
+                   (mapcar (lambda (id) (uf-find uf id)) (egraph-worklist eg))))
+            (collisions nil))
+        (setf (egraph-worklist eg) nil)
+        (dolist (id todo) (rebuild-step eg id))
+        ;; Canonicalize every surviving node and rebuild the hash index.
+        ;; Collect collisions before changing the classes table.
+        (hc-clear hc)
+        (maphash
+         (lambda (id ec)
+           (let ((seen (make-hash-table :test #'enode-equal-p :hash-function #'enode-hash))
+                 (canon-nodes nil))
+             (dolist (node (eclass-nodes ec))
+               (let ((canon (canonicalize-enode node uf)))
+                 (unless (gethash canon seen)
+                   (setf (gethash canon seen) t)
+                   (push canon canon-nodes)
+                   (let ((other (hc-lookup hc canon)))
+                     (if other
+                         (unless (= id other) (push (cons id other) collisions))
+                         (hc-insert hc canon id))))))
+             (setf (eclass-nodes ec) (nreverse canon-nodes))))
+         classes)
+        (dolist (pair collisions)
+          (egraph-merge eg (car pair) (cdr pair)))
+        (unless (or collisions (egraph-worklist eg))
+          ;; The fixed-point hash index has exactly one owner for each node.
+          ;; Rebuild reverse edges from that same canonical node set.
+          (maphash (lambda (id ec) (declare (ignore id))
+                     (setf (eclass-parents ec) nil))
+                   classes)
+          (maphash
+           (lambda (id ec)
+             (dolist (node (eclass-nodes ec))
+               ;; One reverse edge per distinct child, even for f(x,x).
+               (let ((seen (make-hash-table :test 'eql)))
+                 (loop for child across (enode-children node)
+                       unless (gethash child seen)
+                         do (setf (gethash child seen) t)
+                            (let ((child-class (gethash child classes)))
+                              (when child-class
+                                (push (cons node id) (eclass-parents child-class))))))))
+           classes)
+          (setf (egraph-clean-p eg) t)
+          (return t))))))
