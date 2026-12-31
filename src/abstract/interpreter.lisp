@@ -2,6 +2,22 @@
 
 (in-package #:athanor)
 
+(defun valid-abstract-bindings-p (bindings)
+  (and (listp bindings)
+       (every (lambda (binding)
+                (and (listp binding) (= (length binding) 2)
+                     (symbolp (first binding))))
+              bindings)))
+
+(defun abstract-let-value (args env sequential)
+  (let ((bindings (first args)) (body (rest args)) (extended env))
+    (unless (and (valid-abstract-bindings-p bindings) body)
+      (return-from abstract-let-value (make-interval +neg-inf+ +pos-inf+)))
+    (dolist (binding bindings)
+      (let ((scope (if sequential extended env)))
+        (push (cons (first binding) (abstract-eval (second binding) scope)) extended)))
+    (abstract-eval (car (last body)) extended)))
+
 (defun abstract-eval (expr env)
   "Recursively evaluate EXPR in abstract environment ENV mapping variable symbols to intervals.
    Returns an INTERVAL structure."
@@ -11,6 +27,10 @@
     ((symbolp expr)
      (let ((iv (cdr (assoc expr env :test #'op-equal-p))))
        (or iv (make-interval +neg-inf+ +pos-inf+))))
+    ((and (consp expr) (op-equal-p (car expr) 'let))
+     (abstract-let-value (cdr expr) env nil))
+    ((and (consp expr) (op-equal-p (car expr) 'let*))
+     (abstract-let-value (cdr expr) env t))
     ((consp expr)
      (let* ((op (car expr))
             (args (cdr expr))
@@ -21,10 +41,10 @@
                 (interval-sub (make-interval 0 0) (first child-ivs))
                 (reduce #'interval-sub child-ivs)))
          (* (reduce #'interval-mul child-ivs))
-         (/ (multiple-value-bind (res div0-p)
-                (interval-div (first child-ivs) (second child-ivs))
-              (declare (ignore div0-p))
-              res))
+         (/ (cond ((null child-ivs) (make-interval +neg-inf+ +pos-inf+))
+                  ((null (rest child-ivs))
+                   (interval-div (make-interval 1 1) (first child-ivs)))
+                  (t (reduce (lambda (a b) (interval-div a b)) child-ivs))))
          (abs
           (let* ((iv (first child-ivs))
                  (l (interval-lo iv))
