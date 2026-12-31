@@ -34,3 +34,40 @@
                               :domain '(0 1 2 3 4 5)))
          (prog (cegis-synthesize g oracle :max-depth 3)))
     (assert-true (member prog '((ash x 1) (* x 2) (+ x x)) :test #'equal))))
+
+
+(deftest test-synthesis-preserves-nonterminal-derivations
+  (let ((g (make-grammar))
+        (spec (list (cons nil 3))))
+    (add-terminal g 'seed 2)
+    (add-production g 'middle 'lognot '(seed))
+    (add-production g 'athanor::expr 'abs '(middle))
+    ;; Only this three-layer derivation belongs to the start language.
+    (assert-equal (bottom-up-synthesize g spec :max-depth 3) '(abs (lognot 2)))))
+
+(deftest test-synthesis-equivalence-is-scoped-to-nonterminal
+  (let ((g (make-grammar))
+        (spec (list (cons nil 0))))
+    ;; The equal signatures are both necessary: neither nonterminal can
+    ;; substitute for the other as a grammar derivation.
+    (add-terminal g 'left 2)
+    (add-terminal g 'right 2)
+    (add-production g 'athanor::expr '- '(left right))
+    (assert-equal (bottom-up-synthesize g spec :max-depth 2) '(- 2 2))))
+
+(deftest test-synthesis-does-not-return-nonstart-terminal
+  (let ((g (make-grammar))
+        (spec (list (cons nil 3))))
+    (add-terminal g 'unrelated 3)
+    (add-terminal g 'source -3)
+    (add-production g 'athanor::expr 'abs '(source))
+    (assert-equal (bottom-up-synthesize g spec :max-depth 2) '(abs -3))))
+
+(deftest test-observational-signatures-preserve-numeric-type
+  (let ((oe (make-oe-table :test-inputs (list nil))))
+    (multiple-value-bind (term novel) (oe-lookup-or-insert oe 1)
+      (declare (ignore term))
+      (assert-true novel))
+    (multiple-value-bind (term novel) (oe-lookup-or-insert oe 1.0)
+      (declare (ignore term))
+      (assert-true novel))))
