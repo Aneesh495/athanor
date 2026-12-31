@@ -40,6 +40,17 @@
      ;; Default: :ast-size
      (1+ (reduce #'+ child-costs :initial-value 0)))))
 
+(defun extraction-key-less-p (a b)
+  "Compare immutable structural keys without expanding shared subexpressions."
+  (cond ((eq a b) nil)
+        ((string< (car a) (car b)) t)
+        ((string> (car a) (car b)) nil)
+        (t (loop for x on (cdr a)
+                 for y on (cdr b)
+                 do (cond ((extraction-key-less-p (car x) (car y)) (return t))
+                          ((extraction-key-less-p (car y) (car x)) (return nil)))
+                 finally (return (< (length (cdr a)) (length (cdr b))))))))
+
 (defun compute-extraction-costs (eg model)
   "Compute the minimum cost and best representative e-node for every e-class in EG."
   (declare (type egraph eg)
@@ -79,6 +90,33 @@
                                   (setf (gethash root-id best-nodes) node)
                                   (setf changed t)))))))
                       (egraph-classes eg)))
+    ;; Once costs stabilize, choose tied representatives from finalized child
+    ;; keys. All supported cost models are strictly increasing over each child,
+    ;; so ascending cost order is a topological order for optimal edges.
+    (let ((keys (make-hash-table :test 'eql))
+          (roots (sort (loop for id being the hash-keys of best-costs
+                             when (< (gethash id best-costs) +cost-infinity+)
+                             collect id)
+                       (lambda (a b)
+                         (let ((ca (gethash a best-costs)) (cb (gethash b best-costs)))
+                           (or (< ca cb) (and (= ca cb) (< a b))))))))
+      (dolist (id roots)
+        (let ((best-key nil) (chosen nil))
+          (dolist (node (eclass-nodes (gethash id (egraph-classes eg))))
+            (let* ((children (map 'list (lambda (child) (egraph-find eg child))
+                                  (enode-children node)))
+                   (child-keys (mapcar (lambda (child) (gethash child keys)) children)))
+              (when (and (every #'identity child-keys)
+                         (= (gethash id best-costs)
+                            (enode-cost node
+                                        (mapcar (lambda (child) (gethash child best-costs)) children)
+                                        model)))
+                (let ((key (cons (prin1-to-string (enode-op node)) child-keys)))
+                  (when (or (null best-key) (extraction-key-less-p key best-key))
+                    (setf best-key key chosen node))))))
+          (when chosen
+            (setf (gethash id keys) best-key
+                  (gethash id best-nodes) chosen)))))
     (values best-costs best-nodes)))
 
 (defun extract-best-from-class (eg class-id &key (cost-model :ast-size))
