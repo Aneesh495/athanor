@@ -27,7 +27,8 @@
 
 
 (defmethod analysis-make ((analysis constant-fold-analysis) (node enode) eg)
-  (let ((op (enode-op node))
+  (handler-case
+      (let ((op (enode-op node))
         (children (enode-children node)))
     (cond
       ;; Direct literal number
@@ -40,11 +41,11 @@
            (case op
              (- (- c-val))
              (abs (abs c-val))
-             (sqrt (when (>= c-val 0) (sqrt c-val)))
+             (sqrt (when (and (realp c-val) (>= c-val 0)) (sqrt c-val)))
              (sin (sin c-val))
              (cos (cos c-val))
              (exp (exp c-val))
-             (log (when (> c-val 0) (log c-val)))
+             (log (when (and (realp c-val) (> c-val 0)) (log c-val)))
              (otherwise nil)))))
       ;; Binary arithmetic operations
       ((= (length children) 2)
@@ -58,14 +59,17 @@
              (- (- v1 v2))
              (* (* v1 v2))
              (/ (unless (zerop v2) (/ v1 v2)))
-             (mod (unless (zerop v2) (mod v1 v2)))
+             (mod (when (and (realp v1) (realp v2) (not (zerop v2))) (mod v1 v2)))
              (expt (expt v1 v2))
              (logand (and (integerp v1) (integerp v2) (logand v1 v2)))
              (logior (and (integerp v1) (integerp v2) (logior v1 v2)))
              (logxor (and (integerp v1) (integerp v2) (logxor v1 v2)))
              (ash (and (integerp v1) (integerp v2) (ash v1 v2)))
              (otherwise nil)))))
-      (t nil))))
+      (t nil)))
+    ;; A domain/overflow trap means no constant fact is available. Do not
+    ;; turn a failed host evaluation into equality or abandon the graph.
+    (arithmetic-error () nil)))
 
 (defmethod analysis-join ((analysis constant-fold-analysis) data1 data2)
   (cond

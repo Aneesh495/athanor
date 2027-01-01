@@ -161,3 +161,17 @@
         (assert-true (eql (extract-best eg root) (expt 2 20))))
       (assert-true (null (athanor::eclass-data (athanor::get-eclass eg invalid))))
       (assert-canonical-egraph-index eg))))
+
+(deftest test-constant-analysis-undefined-host-arithmetic
+  ;; Unsupported domains and trapped host arithmetic cannot invalidate
+  ;; otherwise well-formed e-graphs or fabricate a literal.
+  (dolist (expr '((expt 0 -1) (exp 10000d0)
+                  (sqrt #c(1 2)) (log #c(1 2)) (mod #c(1 2) 3)
+                  (/ 1 0)))
+    (let* ((eg (make-egraph :analysis (athanor::make-constant-fold-analysis)))
+           (root (egraph-add-expr eg expr))
+           (valid (egraph-add-expr eg '(+ 2 (* 3 4)))))
+      (egraph-rebuild eg)
+      (assert-true (null (athanor::eclass-data (athanor::get-eclass eg root))))
+      (assert-equal (extract-best eg valid) 14)
+      (assert-canonical-egraph-index eg))))
