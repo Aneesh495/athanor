@@ -108,3 +108,56 @@
         (egraph-rebuild eg)
         (assert-equal count (egraph-node-count eg))
         (assert-canonical-egraph-index eg)))))
+
+
+(deftest test-constant-analysis-materializes-new-terms
+  (let ((eg (make-egraph :analysis (athanor::make-constant-fold-analysis))))
+    ;; Even without a rewrite merge, analysis facts must produce a literal
+    ;; representative and participate in structural congruence.
+    (let ((root (egraph-add-expr eg '(+ 2 (* 3 4))))
+          (literal (egraph-add-expr eg 14)))
+      (egraph-rebuild eg)
+      (assert-true (in-same-class-p eg root literal))
+      (assert-equal (extract-best eg root) 14)
+      (assert-canonical-egraph-index eg))))
+
+(deftest test-constant-analysis-propagates-through-existing-parents
+  (loop for n from -16 to 16
+        do (let* ((eg (make-egraph :analysis (athanor::make-constant-fold-analysis)))
+                  (root (egraph-add-expr eg '(* (+ a 2) (+ a 2))))
+                  (parent (egraph-add-expr eg '(- (* (+ a 2) (+ a 2)) 7)))
+                  (a (egraph-add-expr eg 'a))
+                  (literal (egraph-add-expr eg n))
+                  (expected (* (+ n 2) (+ n 2))))
+             (egraph-rebuild eg)
+             (assert-true (null (athanor::eclass-data (athanor::get-eclass eg root))))
+             (egraph-merge eg a literal)
+             (egraph-rebuild eg)
+             (assert-equal (athanor::eclass-data (athanor::get-eclass eg root)) expected)
+             (assert-equal (extract-best eg root) expected)
+             (assert-equal (extract-best eg parent) (- expected 7))
+             (assert-canonical-egraph-index eg))))
+
+(deftest test-constant-analysis-shared-chain-and-undefined-control
+  (let* ((eg (make-egraph :analysis (athanor::make-constant-fold-analysis)))
+         (base (egraph-add-expr eg 'a))
+         (root base)
+         (ids (list base)))
+    ;; Shared pair children exercise reverse-edge deduplication. The term
+    ;; expands exponentially as a tree, but the native e-graph is compact.
+    (dotimes (i 20)
+      (setf root (athanor::egraph-add eg (make-enode '+ (vector root root))))
+      (push root ids))
+    (let ((invalid (egraph-add-expr eg '(/ a 0))))
+      (egraph-rebuild eg)
+      (egraph-merge eg base (egraph-add-expr eg 1))
+      (egraph-rebuild eg)
+      (loop for id in (reverse ids)
+            for expected = 1 then (* 2 expected)
+            do (assert-equal (athanor::eclass-data (athanor::get-eclass eg id)) expected))
+      ;; Do not print an exponentially expanded counterexample on failure.
+      (assert-true (eql (athanor::eclass-data (athanor::get-eclass eg root)) (expt 2 20)))
+      (when (eql (athanor::eclass-data (athanor::get-eclass eg root)) (expt 2 20))
+        (assert-true (eql (extract-best eg root) (expt 2 20))))
+      (assert-true (null (athanor::eclass-data (athanor::get-eclass eg invalid))))
+      (assert-canonical-egraph-index eg))))
