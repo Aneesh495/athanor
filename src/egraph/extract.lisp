@@ -124,6 +124,14 @@
   (declare (type egraph eg)
            (type e-id class-id)
            (type keyword cost-model))
+  ;; Extraction is a certificate of equivalence only for a consistent
+  ;; graph. Rebuild dirty facts first, and reject any contradictory
+  ;; constant class rather than selecting an arbitrary literal.
+  (when (typep (egraph-analysis eg) 'constant-fold-analysis)
+    (egraph-rebuild eg)
+    (when (loop for ec being the hash-values of (egraph-classes eg)
+                thereis (eq (eclass-data ec) :conflicting-constants))
+      (error 'athanor-error :message "Contradictory constant facts in e-graph")))
   (multiple-value-bind (best-costs best-nodes)
       (compute-extraction-costs eg cost-model)
     (let ((root (egraph-find eg class-id)))

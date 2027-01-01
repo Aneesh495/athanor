@@ -175,3 +175,27 @@
       (assert-true (null (athanor::eclass-data (athanor::get-eclass eg root))))
       (assert-equal (extract-best eg valid) 14)
       (assert-canonical-egraph-index eg))))
+
+(deftest test-conflicting-constant-facts-refuse-extraction
+  ;; Contradictory rewrites/assumptions do not define a valid optimization.
+  ;; The outcome must not depend on which class becomes the UF root.
+  (dolist (order '((2 3) (3 2)))
+    (let* ((eg (make-egraph :analysis (athanor::make-constant-fold-analysis)))
+           (x (egraph-add-expr eg 'x))
+           (derived (egraph-add-expr eg '(+ x 1))))
+      (egraph-merge eg x (egraph-add-expr eg (first order)))
+      (egraph-rebuild eg)
+      (assert-equal (extract-best eg derived) (1+ (first order)))
+      (let ((rejected nil))
+        (handler-case
+            (progn
+              (egraph-merge eg x (egraph-add-expr eg (second order)))
+              (egraph-rebuild eg)
+              (extract-best eg derived))
+          (athanor::athanor-error () (setf rejected t)))
+        (assert-true rejected)
+        (assert-equal (athanor::eclass-data (athanor::get-eclass eg x))
+                      :conflicting-constants)
+        (assert-equal (athanor::eclass-data (athanor::get-eclass eg derived))
+                      :conflicting-constants)
+        (assert-canonical-egraph-index eg)))))

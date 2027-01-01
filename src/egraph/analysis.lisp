@@ -31,6 +31,14 @@
       (let ((op (enode-op node))
         (children (enode-children node)))
     (cond
+      ;; Conflict is the top of the constant lattice and must propagate
+      ;; through already-materialized ancestors instead of preserving a stale
+      ;; numeric value after a contradictory merge.
+      ((some (lambda (id)
+               (let ((ec (get-eclass eg id)))
+                 (and ec (eq (eclass-data ec) :conflicting-constants))))
+             children)
+       :conflicting-constants)
       ;; Direct literal number
       ((numberp op) op)
       ;; Unary arithmetic operations
@@ -73,12 +81,14 @@
 
 (defmethod analysis-join ((analysis constant-fold-analysis) data1 data2)
   (cond
+    ((or (eq data1 :conflicting-constants) (eq data2 :conflicting-constants))
+     :conflicting-constants)
     ((null data1) data2)
     ((null data2) data1)
     ((and (numberp data1) (numberp data2) (= data1 data2)) data1)
-    (t
-     ;; Inconsistent constant values indicate either numerical divergence or contradictory hypothesis
-     data1)))
+    ;; A contradictory equality is not a choice between two constants.
+    ;; Keep a monotone conflict fact, independent of union order.
+    (t :conflicting-constants)))
 
 (defmethod analysis-modify ((analysis constant-fold-analysis) (ec eclass) eg)
   (let ((val (eclass-data ec)))
