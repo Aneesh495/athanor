@@ -155,6 +155,9 @@
       (loop for id in (reverse ids)
             for expected = 1 then (* 2 expected)
             do (assert-equal (athanor::eclass-data (athanor::get-eclass eg id)) expected))
-      (assert-equal (extract-best eg root) (expt 2 20))
+      ;; Do not print an exponentially expanded counterexample on failure.
+      (assert-true (eql (athanor::eclass-data (athanor::get-eclass eg root)) (expt 2 20)))
+      (when (eql (athanor::eclass-data (athanor::get-eclass eg root)) (expt 2 20))
+        (assert-true (eql (extract-best eg root) (expt 2 20))))
       (assert-true (null (athanor::eclass-data (athanor::get-eclass eg invalid))))
       (assert-canonical-egraph-index eg))))

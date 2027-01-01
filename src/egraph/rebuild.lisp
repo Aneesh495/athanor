@@ -3,21 +3,11 @@
 (in-package #:athanor)
 
 (defun rebuild-step (eg class-id)
-  "Recompute the dirty canonical class's analysis and propagate new facts."
-  (let ((ec (get-eclass eg class-id))
-        (analysis (egraph-analysis eg)))
-    (when (and ec analysis)
-      (let ((before (eclass-data ec)))
-        ;; Each node is re-evaluated with the current canonical child facts.
-        ;; Join with existing facts to preserve the monotone lattice order.
-        (dolist (node (eclass-nodes ec))
-          (setf (eclass-data ec)
-                (analysis-join analysis (eclass-data ec)
-                               (analysis-make analysis node eg))))
-        (setf (eclass-data ec) (analysis-modify analysis ec eg))
-        (unless (equal before (eclass-data ec))
-          (dolist (parent (eclass-parents ec))
-            (push (cdr parent) (egraph-worklist eg))))))))
+  "Apply the analysis modification hook to a dirty canonical class."
+  (let ((ec (get-eclass eg class-id)))
+    (when (and ec (egraph-analysis eg))
+      (setf (eclass-data ec)
+            (analysis-modify (egraph-analysis eg) ec eg)))))
 
 (defun egraph-rebuild (eg)
   "Reconstruct canonical structural and reverse indexes to a congruence fixed point.

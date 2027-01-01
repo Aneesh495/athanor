@@ -79,31 +79,3 @@ Athanor provides four standard cost models:
 2. `:ast-depth`: Minimizes AST tree depth (maximizing parallel evaluation opportunities).
 3. `:latency`: Minimizes hardware execution latency in CPU clock cycles based on elementary operator execution profiles (shifts = 1 cycle, multiply = 3 cycles, divide = 15 cycles, transcendentals = 30 cycles, tensor matmul = 100 cycles, fused BLAS GEMM = 50 cycles).
 4. `:gpu-fused`: Penalizes memory roundtrips between un-fused array kernels, favoring composite BLAS and fused elementwise operations.
-
-### Analysis closure under existing parent dependencies
-
-A newly allocated class is dirty when an analysis is installed, even if no
-rewrite has yet merged any classes. Its modification hook can materialize a
-literal representative. When two classes are merged, parents of both former
-classes become dirty: a previously unknown operand may now have a known
-constant. For a dirty canonical class, re-evaluate each representative from
-its canonical child facts and join with the prior fact, then run the
-modification hook. A changed fact queues its reverse dependencies. Rebuild
-continues through the structural hash collisions and analysis worklist
-until both are empty.
-
-For the constant-folding fragment with consistent equalities, each class
-moves from unknown to a known value at most once before class unions; each
-such fact wakes its direct parents, including already-existing parents.
-Shared child occurrences retain their multiplicity in the arithmetic
-operation while the reverse dependency can be deduplicated. This is an
-analysis fixed-point guarantee for the tested fragment, not a proof that
-arbitrary user-defined equations, partial arithmetic, or floating-point
-rewrites are mathematically sound. Division by zero remains unknown.
-
-The native regression covers initial literal materialization without
-rewrite merges, 33 independently computed signed integer substitutions
-through two existing parent levels, and a 20-stage shared-child chain
-whose values double from 1 to 2^20. It checks canonical structural and
-reverse indexes after propagation, plus the undefined division control.
-No timing or complete abstract-interpretation convergence claim is made.

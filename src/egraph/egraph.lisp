@@ -66,11 +66,7 @@
           ;; Trigger initial analysis if active
           (when (egraph-analysis eg)
             (setf (eclass-data new-eclass)
-                  (analysis-make (egraph-analysis eg) canon eg))
-            ;; Even a new analysis fact needs its modification hook before
-            ;; the graph can be considered clean (e.g. a folded literal).
-            (push new-id (egraph-worklist eg))
-            (setf (egraph-clean-p eg) nil))
+                  (analysis-make (egraph-analysis eg) canon eg)))
           new-id))))
 
 (defun egraph-add-expr (eg expr)
@@ -123,12 +119,7 @@
               (setf (eclass-data class-new)
                     (analysis-join (egraph-analysis eg)
                                    (eclass-data class-new)
-                                   (eclass-data class-stale)))
-              ;; A merge may introduce a fact before rebuild-step sees it.
-              ;; Schedule every affected parent; their facts are recomputed
-              ;; from canonical children, including both former class owners.
-              (dolist (parent (eclass-parents class-new))
-                (push (cdr parent) (egraph-worklist eg))))
+                                   (eclass-data class-stale))))
             ;; Remove the stale root entry from the classes table
             (remhash stale-root classes))
           new-root))))
