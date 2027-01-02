@@ -119,6 +119,49 @@
                   (gethash id best-nodes) chosen)))))
     (values best-costs best-nodes)))
 
+
+(defparameter *extraction-output-node-limit* 1000000
+  "Maximum number of nodes in the materialized output tree, independent of cost.")
+
+(defun check-extraction-output-size (eg root best-costs best-nodes)
+  "Count the selected expression tree over its compact DAG before reconstruction.
+   Repeated child references count repeatedly; unrelated classes are ignored."
+  (unless (and (integerp *extraction-output-node-limit*)
+               (plusp *extraction-output-node-limit*))
+    (error 'athanor-error :message "Extraction output node limit must be a positive integer"))
+  (let ((seen (make-hash-table :test 'eql))
+        (counts (make-hash-table :test 'eql))
+        (work (list root))
+        (reachable nil))
+    (loop while work
+          do (let ((id (egraph-find eg (pop work))))
+               (unless (gethash id seen)
+                 (let ((node (gethash id best-nodes)))
+                   (unless node
+                     (error 'athanor-error :message "Unable to extract finite selected term"))
+                   (setf (gethash id seen) t)
+                   (push id reachable)
+                   (loop for child across (enode-children node)
+                         do (push child work))))))
+    ;; Every supported cost model strictly increases over a child, so
+    ;; selected representatives form a DAG in ascending cost order.
+    (setf reachable (sort reachable #'< :key (lambda (id) (gethash id best-costs))))
+    (dolist (id reachable)
+      (let ((size 1))
+        (loop for child across (enode-children (gethash id best-nodes))
+              for cid = (egraph-find eg child)
+              for child-size = (gethash cid counts)
+              do (unless child-size
+                   (error 'cycle-detected-error :cycle-node cid))
+                 (incf size child-size)
+                 ;; Saturate by rejection before a huge bignum or AST exists.
+                 (when (> size *extraction-output-node-limit*)
+                   (error 'athanor-error
+                          :message (format nil "Selected output AST exceeds node limit ~D"
+                                           *extraction-output-node-limit*))))
+        (setf (gethash id counts) size)))
+    (gethash root counts)))
+
 (defun extract-best-from-class (eg class-id &key (cost-model :ast-size))
   "Reconstruct the optimal S-expression representing CLASS-ID under COST-MODEL."
   (declare (type egraph eg)
@@ -135,6 +178,7 @@
   (multiple-value-bind (best-costs best-nodes)
       (compute-extraction-costs eg cost-model)
     (let ((root (egraph-find eg class-id)))
+      (check-extraction-output-size eg root best-costs best-nodes)
       (labels ((build (curr-id visited-set)
                  (let ((cid (egraph-find eg curr-id)))
                    (when (member cid visited-set)
