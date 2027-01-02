@@ -296,6 +296,7 @@ Comprehensive specifications and formal write-ups are available in [`docs/`](doc
 
 - [Architecture & System Topology](docs/ARCHITECTURE.md)
 - [Equality Saturation & E-Graphs](docs/EGRAPHS_AND_SATURATION.md)
+- [Minimum-cost extraction and structural key ordering](docs/extraction-algorithm.md)
 - [Inductive Program Synthesis & CEGIS](docs/PROGRAM_SYNTHESIS.md)
 - [Abstract Interpretation & Safety Proofs](docs/ABSTRACT_INTERPRETATION.md)
 - [Automatic Differentiation & Fused Gradients](docs/AUTOMATIC_DIFFERENTIATION.md)
