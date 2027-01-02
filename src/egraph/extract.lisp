@@ -162,6 +162,38 @@
         (setf (gethash id counts) size)))
     (gethash root counts)))
 
+(defun materialize-selected-tree (eg root best-nodes)
+  "Reconstruct a size-certified selected DAG as an independent AST.
+   Integer tasks visit class IDs; cons tasks assemble an operator and its arity."
+  (let ((work (list root))
+        (results nil))
+    (loop while work
+          do (let ((task (pop work)))
+               (if (consp task)
+                 (let ((arguments nil))
+                   ;; The last completed child is on top of RESULTS.
+                   ;; Pushing popped children restores the original order.
+                   (dotimes (i (cdr task))
+                     (push (pop results) arguments))
+                   (push (cons (car task) arguments) results))
+                 (let* ((id (egraph-find eg task))
+                        (node (gethash id best-nodes)))
+                   (unless node
+                     (error 'athanor-error :message "Missing size-certified representative"))
+                   (let* ((children (enode-children node))
+                          (arity (length children))
+                          (op (enode-op node)))
+                     (if (zerop arity)
+                         (push op results)
+                         (progn
+                           (push (cons op arity) work)
+                           ;; LIFO visits the leftmost child first.
+                           (loop for i downfrom (1- arity) to 0
+                                 do (push (aref children i) work)))))))))
+    (unless (and results (null (cdr results)))
+      (error 'athanor-error :message "Invalid materialized AST stack"))
+    (first results)))
+
 (defun extract-best-from-class (eg class-id &key (cost-model :ast-size))
   "Reconstruct the optimal S-expression representing CLASS-ID under COST-MODEL."
   (declare (type egraph eg)
@@ -179,25 +211,11 @@
       (compute-extraction-costs eg cost-model)
     (let ((root (egraph-find eg class-id)))
       (check-extraction-output-size eg root best-costs best-nodes)
-      (labels ((build (curr-id visited-set)
-                 (let ((cid (egraph-find eg curr-id)))
-                   (when (member cid visited-set)
-                     (error 'cycle-detected-error :cycle-node cid))
-                   (let ((node (gethash cid best-nodes)))
-                     (unless node
-                       (error 'athanor-error
-                              :message (format nil "Unable to extract term from e-class ~D (cost is infinite)" cid)))
-                     (let ((children (enode-children node))
-                           (op (enode-op node)))
-                       (if (zerop (length children))
-                           op
-                           (let ((next-visited (cons cid visited-set)))
-                             (let ((child-exprs
-                                     (loop for i from 0 below (length children)
-                                           for ch-id of-type e-id = (aref children i)
-                                           collect (build ch-id next-visited))))
-                               (cons op child-exprs)))))))))
-        (values (build root nil) (gethash root best-costs))))))
+      ;; The size certificate checked all selected edges in strictly
+      ;; increasing cost order. No recursive ancestor scan is needed.
+      (values (materialize-selected-tree eg root best-nodes)
+              (gethash root best-costs)))))
+
 
 (defun extract-best (eg class-id &key (cost-model :ast-size))
   "Convenience wrapper for extract-best-from-class."
