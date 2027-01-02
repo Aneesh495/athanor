@@ -296,7 +296,11 @@
       (when completed
         (assert-false (athanor::extraction-key-less-p right left))
         (assert-false (athanor::extraction-key-less-p a b))
-        (assert-false (athanor::extraction-key-less-p b a))))))
+        (assert-false (athanor::extraction-key-less-p b a))
+        (multiple-value-bind (order visits) (athanor::extraction-key-order left right)
+          (assert-equal order -1)
+          (assert-equal visits (+ depth 3))
+          (format t "~&Shared prefix: ~D distinct uncached pairs at depth ~D~%" visits depth))))))
 
 (deftest test-structural-key-order-agrees-with-literal-small-tree
   ;; Literal recursive three-way oracle on small independent trees. It
@@ -315,3 +319,11 @@
         (dolist (b keys)
           (assert-equal (not (null (athanor::extraction-key-less-p a b)))
                         (minusp (literal a b))))))))
+
+(deftest test-structural-key-order-deep-nonidentical-chains
+  (let ((a (list "a")) (b (list "b")) (depth 12000))
+    (dotimes (i depth)
+      (setf a (list "wrap" a) b (list "wrap" b)))
+    (multiple-value-bind (order visits) (athanor::extraction-key-order a b)
+      (assert-equal order -1)
+      (assert-equal visits (1+ depth)))))

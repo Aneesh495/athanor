@@ -40,16 +40,43 @@
      ;; Default: :ast-size
      (1+ (reduce #'+ child-costs :initial-value 0)))))
 
+(defun extraction-key-order (a b)
+  "Three-way lexicographic comparison of finite immutable structural DAG keys.
+   The second value counts uncached distinct pair visits for verification."
+  (let ((work (list (list :compare a b)))
+        (equal-pairs (make-hash-table :test 'eq))
+        (visits 0))
+    ;; A first unequal operator or child determines the entire order.
+    ;; Cache only proven equality after the child lists are exhausted.
+    (loop while work
+          do (destructuring-bind (kind x y) (pop work)
+               (ecase kind
+                 (:compare
+                  (let ((known (gethash x equal-pairs)))
+                    (unless (or (eq x y) (and known (gethash y known)))
+                      (incf visits)
+                      (cond ((string< (car x) (car y))
+                             (return-from extraction-key-order (values -1 visits)))
+                            ((string> (car x) (car y))
+                             (return-from extraction-key-order (values 1 visits)))
+                            (t (push (list :remember x y) work)
+                               (push (list :children (cdr x) (cdr y)) work))))))
+                 (:children
+                  (cond ((and (null x) (null y)) nil)
+                        ((null x) (return-from extraction-key-order (values -1 visits)))
+                        ((null y) (return-from extraction-key-order (values 1 visits)))
+                        (t (push (list :children (cdr x) (cdr y)) work)
+                           (push (list :compare (car x) (car y)) work))))
+                 (:remember
+                  (let ((known (or (gethash x equal-pairs)
+                                   (setf (gethash x equal-pairs)
+                                         (make-hash-table :test 'eq)))))
+                    (setf (gethash y known) t))))))
+    (values 0 visits)))
+
 (defun extraction-key-less-p (a b)
   "Compare immutable structural keys without expanding shared subexpressions."
-  (cond ((eq a b) nil)
-        ((string< (car a) (car b)) t)
-        ((string> (car a) (car b)) nil)
-        (t (loop for x on (cdr a)
-                 for y on (cdr b)
-                 do (cond ((extraction-key-less-p (car x) (car y)) (return t))
-                          ((extraction-key-less-p (car y) (car x)) (return nil)))
-                 finally (return (< (length (cdr a)) (length (cdr b))))))))
+  (minusp (extraction-key-order a b)))
 
 (defun compute-extraction-costs (eg model)
   "Compute the minimum cost and best representative e-node for every e-class in EG."
