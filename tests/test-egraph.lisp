@@ -199,3 +199,39 @@
         (assert-equal (athanor::eclass-data (athanor::get-eclass eg derived))
                       :conflicting-constants)
         (assert-canonical-egraph-index eg)))))
+
+(deftest test-extraction-bounds-expanded-shared-tree
+  (let* ((eg (make-egraph))
+         (leaf (egraph-add-expr eg 'x))
+         (root leaf)
+         (ids (list leaf)))
+    ;; A compact shared DAG is cheap under :ast-depth but its expanded AST
+    ;; doubles at every layer. A budget check must count repeated child uses.
+    (dotimes (i 8)
+      (setf root (athanor::egraph-add eg (make-enode 'pair (vector root root))))
+      (push root ids))
+    (egraph-rebuild eg)
+    (let ((rejected nil))
+      (progv '(athanor::*extraction-output-node-limit*) '(100)
+        (handler-case
+            (extract-best eg root :cost-model :ast-depth)
+          (athanor::athanor-error () (setf rejected t))))
+      (assert-true rejected))
+    (labels ((tree-size (expr)
+               (if (atom expr) 1
+                   (1+ (reduce #'+ (mapcar #'tree-size (cdr expr)))))))
+      (loop for id in (reverse ids)
+            for expected = 1 then (1+ (* 2 expected))
+            do (progv '(athanor::*extraction-output-node-limit*) (list expected)
+                 (assert-equal (tree-size (extract-best eg id :cost-model :ast-depth)) expected))))
+    ;; This count would exceed memory if materialized. The selected graph
+    ;; is small and the preflight must stop before reconstruction.
+    (when (boundp 'athanor::*extraction-output-node-limit*)
+      (let ((huge root) (rejected nil))
+        (dotimes (i 32)
+          (setf huge (athanor::egraph-add eg (make-enode 'pair (vector huge huge)))))
+        (egraph-rebuild eg)
+        (progv '(athanor::*extraction-output-node-limit*) '(1000)
+          (handler-case (extract-best eg huge :cost-model :ast-depth)
+            (athanor::athanor-error () (setf rejected t))))
+        (assert-true rejected)))))
