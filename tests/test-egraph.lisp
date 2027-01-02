@@ -235,3 +235,42 @@
           (handler-case (extract-best eg huge :cost-model :ast-depth)
             (athanor::athanor-error () (setf rejected t))))
         (assert-true rejected)))))
+
+
+(deftest test-deep-selected-tree-reconstruction-is-stack-independent
+  (let* ((eg (make-egraph))
+         (root (egraph-add-expr eg 'x))
+         (depth 12000))
+    ;; A long selected chain fits the materialized node budget. Build the
+    ;; e-graph directly so this tests extraction rather than Lisp parsing.
+    (dotimes (i depth)
+      (setf root (athanor::egraph-add eg (make-enode 'wrap (vector root)))))
+    (let ((start (get-internal-real-time)))
+      (multiple-value-bind (output cost)
+          (extract-best eg root :cost-model :ast-depth)
+        (assert-equal cost (1+ depth))
+        (let ((cursor output) (count 0))
+          (loop while (consp cursor)
+                do (unless (and (eq (car cursor) 'wrap)
+                                (consp (cdr cursor)) (null (cddr cursor)))
+                     (error "Invalid unary output node at depth ~D" count))
+                   (incf count)
+                   (setf cursor (second cursor)))
+          (assert-equal count depth)
+          (assert-equal cursor 'x)
+          (format t "~&Selected unary chain: ~D nodes, native extraction ~,3F seconds~%"
+                  (1+ count) (/ (- (get-internal-real-time) start)
+                                 (float internal-time-units-per-second))))))))
+
+(deftest test-materialized-shared-children-remain-distinct-and-ordered
+  (let* ((eg (make-egraph))
+         (x (egraph-add-expr eg '(wrap x)))
+         (y (egraph-add-expr eg 'y))
+         (root (athanor::egraph-add eg (make-enode 'triple (vector x y x))))
+         (output (extract-best eg root)))
+    (assert-equal output '(triple (wrap x) y (wrap x)))
+    ;; Materialization produces distinct list occurrences, not shared
+    ;; mutable AST nodes, even when the selected e-node DAG shares a child.
+    (assert-false (eq (second output) (fourth output)))
+    (setf (second (second output)) 'changed)
+    (assert-equal (fourth output) '(wrap x))))
