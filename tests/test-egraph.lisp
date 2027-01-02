@@ -274,3 +274,44 @@
     (assert-false (eq (second output) (fourth output)))
     (setf (second (second output)) 'changed)
     (assert-equal (fourth output) '(wrap x))))
+
+(deftest test-structural-key-comparison-shared-prefix
+  ;; Two independently constructed compact DAGs have the same unfolded
+  ;; prefix. The subsequent distinct child determines their order.
+  (let ((a (list "leaf")) (b (list "leaf")) (depth 26))
+    (dotimes (i depth)
+      (setf a (list "pair" a a)
+            b (list "pair" b b)))
+    (let* ((left (list "outer" a (list "a")))
+           (right (list "outer" b (list "b")))
+           (completed nil))
+      #+sbcl
+      (handler-case
+          (sb-ext:with-timeout 2
+            (setf completed (athanor::extraction-key-less-p left right)))
+        (sb-ext:timeout () (format t "~&Shared key comparison exhausted bounded 2s guard~%")))
+      #-sbcl
+      (setf completed (athanor::extraction-key-less-p left right))
+      (assert-true completed "A compact shared prefix must not require expansion")
+      (when completed
+        (assert-false (athanor::extraction-key-less-p right left))
+        (assert-false (athanor::extraction-key-less-p a b))
+        (assert-false (athanor::extraction-key-less-p b a))))))
+
+(deftest test-structural-key-order-agrees-with-literal-small-tree
+  ;; Literal recursive three-way oracle on small independent trees. It
+  ;; does not consult memo entries or the optimized work stack.
+  (labels ((literal (a b)
+             (cond ((string< (first a) (first b)) -1)
+                   ((string> (first a) (first b)) 1)
+                   (t (loop for x in (rest a) for y in (rest b)
+                            for c = (literal x y) unless (zerop c) return c
+                            finally (return (signum (- (length (rest a))
+                                                       (length (rest b))))))))))
+    (let ((keys (list (list "a") (list "b") (list "a" (list "a"))
+                      (list "a" (list "b")) (list "a" (list "a") (list "b"))
+                      (list "a" (list "a") (list "a")))))
+      (dolist (a keys)
+        (dolist (b keys)
+          (assert-equal (not (null (athanor::extraction-key-less-p a b)))
+                        (minusp (literal a b))))))))
